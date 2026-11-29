@@ -44,7 +44,15 @@ failure from another
 | any other | | `DatabaseError` | |
 
 A failure of the connection's stream, which the driver raises as
-SQLCODE -919 and SQLSTATE 08006, ends the connection too.
+SQLCODE -919 and SQLSTATE 08006, ends the connection too; so does a
+session the server no longer serves, as of a service before it
+restarted, which it refuses with 08006.
+
+A login the server rejects while it reopens its database fails with
+SQLSTATE 08004, an `OperationalError`: the credentials were not
+refused, and connecting again, once the database is open, succeeds.
+With several servers ([Settings](../client/26-settings.md)) the next is
+tried, as after any failure.
 
 ## Turborel's own SQLSTATEs
 

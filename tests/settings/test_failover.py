@@ -61,7 +61,8 @@ def test_no_server_kept_says_why_each_was_not() -> None:
     """Verifies: [CLIENT Several servers] with none kept, each address and why (08001).
 
     Of one server tried, its own failure; 28000 if the last refused the
-    user; of none, 08001.
+    user, never of 08004, a login rejected as the database reopens, which
+    tells to connect again; of none, 08001.
     """
     lost = connection_failure("cannot connect")
     refused = failed("28000", "no")
@@ -72,6 +73,9 @@ def test_no_server_kept_says_why_each_was_not() -> None:
     assert "b: cannot connect" in both.message
     assert none_kept([("b", lost), ("a", refused)]).sqlstate == "28000"
     assert none_kept([]).sqlstate == "08001"
+    reopening = failed("08004", "the database is reopening: connect again")
+    assert reopening.sqlstate == "08004"
+    assert none_kept([("b", refused), ("a", reopening)]).sqlstate == "08001"
 
 
 def test_a_server_s_role_is_read_from_replicas() -> None:
