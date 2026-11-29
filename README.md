@@ -75,6 +75,9 @@ conn.commit()
 conn.close()
 ```
 
+A transaction is committed only by `commit`: `close` rolls back one left
+open, as PEP 249 says, whatever the server's SESSION.COMMIT_AT_END.
+
 ## The manual
 
 [doc/](doc/README.md) is the manual: a User's Guide, an API Reference

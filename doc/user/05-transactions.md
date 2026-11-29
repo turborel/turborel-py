@@ -131,6 +131,9 @@ ANN
 
 `terminate` ends the session; its transaction, if one is active, is
 committed or rolled back as SESSION.COMMIT_AT_END says, ON by default.
+`close` never commits: it rolls an active transaction back first, then
+ends the session, as the standard API's `close` does and PEP 249 asks,
+and so does a pool closing a connection it discards.
 
 ## See also
 

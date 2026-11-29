@@ -95,7 +95,7 @@ the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES.
 | `change_user(user, mechanism)` | the connection authenticated again as `user` |
 | `query(sql)` and the rest | statements, prepared statements and cursors ([Statements and Cursors](22-statements.md)) |
 | `terminate()` | the session ended, its transaction as SESSION.COMMIT_AT_END says; a notice or status before a failing commit's failure read past, that failure raised; waiting for the close at most the read timeout, else 60 seconds, or over a stream given to `open` as its maker set it |
-| `close()` | the connection closed, the session not ended first |
+| `close()` | the connection closed, a copy under way abandoned and an active transaction rolled back first, then the session ended by Terminate, so closing never commits, whatever SESSION.COMMIT_AT_END says; a rollback that fails, as on a connection already broken, is let go and no Terminate sent |
 | `is_lost` | whether it is lost, every call then giving its failure |
 
 `Canceller.cancel(within=10.0)` sends the session's cancel key on a

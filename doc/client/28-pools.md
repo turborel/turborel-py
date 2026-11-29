@@ -51,7 +51,9 @@ connection lost, failing its reset, past `max_lifetime`, or beyond
 **Threads.** The pool is thread-safe, by the standard library's lock
 and condition, and starts no thread: each wait is the waiter's own.
 `close`, or the end of a `with` block of the pool, closes its idle
-connections; those handed out close as they are released.
+connections; those handed out close as they are released. A connection
+the pool closes is closed as `Connection.close` closes it, an active
+transaction rolled back first, never committed.
 
 ## ERRORS
 

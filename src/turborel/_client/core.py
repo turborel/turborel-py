@@ -10,10 +10,12 @@ from typing import TYPE_CHECKING, TypeVar
 
 from turborel._client.cancel import Canceller
 from turborel._codec import requests
-from turborel._errors import connection_failure
+from turborel._copy import copying
+from turborel._errors import Error, connection_failure
 from turborel._session import ops
 from turborel._session.runner import run
 from turborel._session.state import Session
+from turborel._statements import queries
 from turborel._transport.timeouts import TERMINATE_WITHIN
 
 if TYPE_CHECKING:
@@ -200,7 +202,28 @@ class Core:
             session.lose_by("the session was terminated")
 
     def close(self) -> None:
-        """Close the connection without ending the session first."""
+        """Close the connection, an active transaction rolled back first.
+
+        A copy under way is abandoned and an active transaction rolled
+        back; then Terminate is sent, with no wait for the server's close,
+        so the session ends with nothing to commit, whatever
+        SESSION.COMMIT_AT_END says [CLIENT Connecting]. If the rollback
+        fails, as on a connection already broken, no Terminate is sent:
+        the connection is closed all the same, the failure let go.
+        """
+        session = self._session
+        if session.lost is None:
+            try:
+                if session.copying:
+                    session.copying = False
+                    run(self._stream, session, copying.end(session, abandon=True))
+                if session.active:
+                    run(self._stream, session, queries.query(session, "ROLLBACK"))
+                self._stream.write(requests.Terminate().encode())
+            except Error:
+                # Given up: a rollback that failed leaves nothing to send,
+                # and Terminate is never sent with the transaction open.
+                pass
         self._stream.close()
-        if self._session.lost is None:
-            self._session.lose_by("the connection was closed")
+        if session.lost is None:
+            session.lose_by("the connection was closed")

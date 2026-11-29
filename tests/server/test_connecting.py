@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import turborel
 from turborel import OperationalError
 from turborel.client import (
     Certificate,
@@ -18,6 +19,7 @@ from turborel.client import (
     Local,
     Offer,
     Password,
+    Rowset,
     Scram,
     Tcp,
     Timeouts,
@@ -479,3 +481,32 @@ def test_the_statuses_in_their_order(live: Live) -> None:
     assert conn.setting("SESSION.TIME_ZONE") == "+00:00"
     assert conn.setting("CATALOG") == "TURBOREL"
     conn.terminate()
+
+
+def test_closing_rolls_back_what_is_open(live: Live) -> None:
+    """Verifies: [CLIENT Connecting] closing with a transaction open rolls it back.
+
+    Whatever SESSION.COMMIT_AT_END says, ON by default: a row written in a
+    transaction a low-level connection closes, or a standard-API one, is
+    not committed, as another session sees; the session's own Terminate
+    commits as the setting says.
+    """
+    setup = connect((live.host, live.port), "ANN", Trust())
+    setup.query("CREATE TABLE CLOSED (N INTEGER)")
+    setup.query("COMMIT")
+    closing = connect((live.host, live.port), "ANN", Trust())
+    closing.query("INSERT INTO CLOSED VALUES (1)")
+    assert closing.in_transaction
+    closing.close()
+    standard = turborel.connect(host=live.socket, user="ANN")
+    standard.cursor().execute("INSERT INTO CLOSED VALUES (2)")
+    standard.close()
+    ended = connect((live.host, live.port), "ANN", Trust())
+    ended.query("INSERT INTO CLOSED VALUES (3)")
+    ended.terminate()
+    seen = setup.query("SELECT N FROM CLOSED")
+    assert isinstance(seen, Rowset)
+    assert seen.rows == [(3,)]
+    setup.query("DROP TABLE CLOSED RESTRICT")
+    setup.query("COMMIT")
+    setup.terminate()
