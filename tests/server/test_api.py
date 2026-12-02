@@ -115,3 +115,29 @@ def test_the_asyncio_interface(live: Live) -> None:
         assert replica.value.sqlstate == "08001"
 
     asyncio.run(main())
+
+
+def test_explain_runs_through_the_query_path_of_no_parameters(live: Live) -> None:
+    """Verifies: [CLIENT Running statements] EXPLAIN and EXPLAIN ANALYZE, their rows.
+
+    A statement of no parameters goes as direct SQL, so EXPLAIN of a query
+    and EXPLAIN ANALYZE of a query and of an UPDATE give their plans' rows;
+    an EXPLAIN prepared, as one given parameters is, the server refuses
+    with 42000.
+    """
+    with turborel.connect(uri(live)) as conn:
+        cursor = conn.cursor()
+        cursor.execute("CREATE TABLE PLANS (ID INTEGER PRIMARY KEY, N INTEGER)")
+        cursor.execute("INSERT INTO PLANS VALUES (1, 10), (2, 20)")
+        for sql in (
+            "EXPLAIN SELECT N FROM PLANS WHERE ID = 1",
+            "EXPLAIN ANALYZE SELECT N FROM PLANS WHERE ID = 1",
+            "EXPLAIN ANALYZE UPDATE PLANS SET N = N + 1 WHERE ID = 2",
+        ):
+            cursor.execute(sql)
+            assert cursor.description is not None
+            assert cursor.fetchall()
+        with pytest.raises(turborel.ProgrammingError) as prepared:
+            cursor.execute("EXPLAIN SELECT N FROM PLANS WHERE ID = ?", (1,))
+        assert prepared.value.sqlstate == "42000"
+        conn.rollback()
