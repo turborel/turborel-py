@@ -15,7 +15,7 @@ from turborel.client import Connection, Settings
 
 @pytest.mark.skipif(
     sys.platform == "win32",
-    reason="Windows drops what a peer sent before it closed once the reset comes",
+    reason="waits on turborel#104: the server's reset drops its Error on Windows",
 )
 def test_a_refusal_before_hello_is_read_once_the_write_fails() -> None:
     """Verifies: [PROTOCOL A refusal before Hello] one Error, the connection closed.

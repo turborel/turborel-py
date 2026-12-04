@@ -57,8 +57,9 @@ retried: it is given as the server told it, and no next server is
 tried. A server may refuse before it reads the Hello, as past
 SERVER.MAX_CONNECTIONS, with one Error, 08004, and close; the driver,
 its Hello unwritten, reads that Error and gives it. On Windows the
-platform may drop that Error as the connection is reset, and 08006 is
-given instead.
+platform may drop that Error as the server resets the connection, and
+08006 is given instead, until the server drains the connection before
+closing it (turborel#104).
 
 ## Turborel's own SQLSTATEs
 
