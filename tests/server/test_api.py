@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 def uri(live: Live, query: str = "") -> str:
     """A URI of ANN at the live server over TCP, its password given."""
     secret = quote(live.password, safe="")
-    return f"turborel://ANN:{secret}@{live.host}:{live.port}/?{query}"
+    roots = f"tls_roots={quote(live.ca, safe='')}"
+    joined = "&".join(q for q in (query, roots) if q)
+    return f"turborel://ANN:{secret}@{live.host}:{live.port}/?{joined}"
 
 
 def test_the_standard_api(live: Live) -> None:
@@ -78,7 +80,13 @@ def test_settings_by_name(live: Live) -> None:
         assert cursor.fetchone() == ("ANN",)
         assert not conn.in_transaction
     with pytest.raises(OperationalError) as refused:
-        turborel.connect(host=live.host, port=live.port, user="ANN", password="wrong")  # noqa: S106
+        turborel.connect(
+            host=live.host,
+            port=live.port,
+            user="ANN",
+            password="wrong",  # noqa: S106  # The password the test refuses.
+            tls_roots=live.ca,
+        )
     assert refused.value.sqlstate == "28000"
 
 
@@ -104,11 +112,16 @@ def test_the_asyncio_interface(live: Live) -> None:
             await cursor.execute("SELECT COUNT(*) FROM AIO")
             assert await cursor.fetchone() == (2,)
         secret = quote(live.password, safe="")
-        several = f"turborel://ANN:{secret}@127.0.0.1:1,{live.host}:{live.port}/?target=read-write"
+        several = (
+            f"turborel://ANN:{secret}@127.0.0.1:1,{live.host}:{live.port}/"
+            f"?target=read-write&tls_roots={quote(live.ca, safe='')}"
+        )
         kept = await aio.connect(several)
         await kept.close()
         with pytest.raises(OperationalError) as none:
-            await aio.connect("turborel://ANN@127.0.0.1:1/?connect_timeout=5")
+            await aio.connect(
+                "turborel://ANN@127.0.0.1:1/?connect_timeout=5&tls_mode=disable"
+            )
         assert none.value.sqlstate == "08006"
         with pytest.raises(OperationalError) as replica:
             await aio.connect(uri(live, "target=read-only"))

@@ -29,7 +29,9 @@ parameters are written `?`.
 ```python
 import turborel
 
-with turborel.connect("turborel://ANN@127.0.0.1:7422/") as conn:
+with turborel.connect(
+    "turborel://ANN@127.0.0.1:7422/?tls_roots=/etc/turborel/ca.pem"
+) as conn:
     cursor = conn.cursor()
     cursor.execute("VALUES (CURRENT_USER, CAST(? AS VARCHAR(10)))", ("hello",))
     print(cursor.fetchone())

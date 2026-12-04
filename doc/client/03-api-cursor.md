@@ -83,7 +83,9 @@ None after any other statement.
 ```python
 import turborel
 
-conn = turborel.connect(host="127.0.0.1", port=7422, user="ANN")
+conn = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
 cursor = conn.cursor()
 cursor.execute("CREATE TABLE BOOKS (ID INTEGER, TITLE VARCHAR(20))")
 cursor.executemany("INSERT INTO BOOKS VALUES (?, ?)", [(1, "Emma"), (2, "Persuasion")])
@@ -104,7 +106,9 @@ conn.close()
 ```
 
 ```python
-conn = turborel.connect(host="127.0.0.1", port=7422, user="ANN")
+conn = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
 cursor = conn.cursor()
 cursor.execute(
     "CREATE PROCEDURE TWICE (INOUT N INTEGER, OUT WORD VARCHAR(5))"

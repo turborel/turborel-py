@@ -215,8 +215,50 @@ def secure(tcp: socket.socket, server_name: str, context: ssl.SSLContext) -> Sec
         secured = context.wrap_socket(tcp, server_hostname=server_name)
     except (OSError, ssl.SSLError, ValueError) as e:
         tcp.close()
-        raise connection_failure(f"the TLS handshake failed: {e}") from e
+        raise connection_failure(f"the TLS handshake failed: {e}{advice(e)}") from e
     return Secured(secured, channel(secured))
+
+
+def advice(e: Exception) -> str:
+    """What a client whose handshake failed by `e` may do, as the settings name it.
+
+    So the first connection the default of `verify-full` refuses says how
+    to go on: a certificate refused is trusted by naming its authority, or
+    a weaker mode chosen knowingly; a server that answers with no TLS, or
+    ends the handshake unanswered, is reached over plain TCP only by a mode
+    chosen knowingly [CLIENT TLS by mode].
+    """
+    if isinstance(e, ssl.SSLCertVerificationError):
+        return (
+            "; the server's certificate does not verify: trust the authority that"
+            " signed it by tls_roots, or choose a weaker tls_mode knowingly, as"
+            " require, which encrypts without verifying"
+        )
+    unanswered = isinstance(
+        e,
+        ssl.SSLEOFError
+        | ssl.SSLZeroReturnError
+        | ConnectionResetError
+        | ConnectionAbortedError,
+    )
+    if unanswered or (isinstance(e, ssl.SSLError) and "WRONG_VERSION_NUMBER" in str(e)):
+        return (
+            "; the server offers no TLS here: offer it by the server's SERVER.TLS,"
+            " or connect over plain TCP knowingly, by tls_mode disable or prefer"
+        )
+    return ""
+
+
+def untrusted(mode: str) -> OperationalError:
+    """The refusal of a verifying mode with no authority trusted, and what to do."""
+    msg = (
+        f"no certificate authority is trusted, and tls_mode {mode} verifies the"
+        " server's certificate: name the PEM file of the authority that signed it"
+        " by tls_roots, or trust the platform's by tls_system_roots, or choose a"
+        " weaker tls_mode knowingly, as require, which encrypts without verifying,"
+        " or disable, which is plain TCP"
+    )
+    return connection_failure(msg)
 
 
 def channel(secured: ssl.SSLSocket) -> TlsChannel:

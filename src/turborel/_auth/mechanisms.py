@@ -223,7 +223,11 @@ class Scram(Mechanism):
     def _prove(self, challenge: bytes) -> bytes:
         exchange = self._started()
         if self._binding == ChannelBinding.REQUIRE and not exchange.channel.bound:
-            msg = "channel binding is required, and this connection is not bound"
+            msg = (
+                "channel binding is required, and this connection is not bound:"
+                " TLS alone binds one, and channel_binding prefer takes it"
+                " unbound, chosen knowingly"
+            )
             raise scram.refused(msg)
         first = exchange.read(challenge)
         if self._cache is not None:

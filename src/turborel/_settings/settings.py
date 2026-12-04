@@ -166,8 +166,10 @@ class Settings:
     user: str
     password: str | None = field(default=None, repr=False)
     """The user's password, if given; else the password file's."""
-    tls_mode: TlsMode = TlsMode.PREFER
-    channel_binding: ChannelBinding = ChannelBinding.PREFER
+    tls_mode: TlsMode = TlsMode.VERIFY_FULL
+    """How TLS is used: `verify-full` unless a weaker mode is named."""
+    channel_binding: ChannelBinding | None = None
+    """The channel binding named; None, as `binding_for` gives it."""
     application_name: str | None = None
     """The program's name, as it tells the server."""
     connect_timeout: float | None = CONNECT_WITHIN
@@ -233,9 +235,9 @@ class Settings:
             ),
             user=user,
             password=options.get(PASSWORD),
-            tls_mode=_read(options, TLS_MODE, values.tls_mode, TlsMode.PREFER),
+            tls_mode=_read(options, TLS_MODE, values.tls_mode, TlsMode.VERIFY_FULL),
             channel_binding=_read(
-                options, CHANNEL_BINDING, values.channel_binding, ChannelBinding.PREFER
+                options, CHANNEL_BINDING, values.channel_binding, None
             ),
             application_name=options.get(APPLICATION_NAME),
             connect_timeout=_read(options, CONNECT_TIMEOUT, _seconds, _CONNECT_DEFAULT),
@@ -265,6 +267,20 @@ class Settings:
                 ),
             ),
         )
+
+    def binding_for(self, *, binds: bool, over_tls: bool) -> ChannelBinding:
+        """The channel binding of a connection whose mechanism `binds` one.
+
+        The one named; else `require` where SCRAM runs over TLS whose
+        certificate the mode verifies, as nothing in the middle can then
+        hold the server's certificate, and `prefer` elsewhere, a weaker
+        mode chosen knowingly [CLIENT Where settings come from].
+        """
+        if self.channel_binding is not None:
+            return self.channel_binding
+        if binds and over_tls and self.tls_mode.verifies():
+            return ChannelBinding.REQUIRE
+        return ChannelBinding.PREFER
 
     def holding(self, chain: bytes, key: bytes) -> Settings:
         """These settings, presenting `chain` and `key`, PEM held in memory.

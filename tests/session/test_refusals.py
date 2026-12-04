@@ -110,7 +110,9 @@ def test_a_refusal_not_to_be_retried_ends_failover(
         raise OperationalError("held REFUSED", sqlcode=-919, sqlstate=sqlstate)
 
     monkeypatch.setattr(failover, "_attempt", attempt)
-    settings = Settings.from_uri("turborel://ANN@127.0.0.1:7001,127.0.0.1:7002/")
+    settings = Settings.from_uri(
+        "turborel://ANN@127.0.0.1:7001,127.0.0.1:7002/?tls_mode=disable"
+    )
     with pytest.raises(OperationalError) as held:
         failover.connect(settings)
     assert (held.value.sqlstate, held.value.message, tried) == (
@@ -119,7 +121,9 @@ def test_a_refusal_not_to_be_retried_ends_failover(
         ["7001"],
     )
     tried.clear()
-    second = Settings.from_uri("turborel://ANN@127.0.0.1:7002,127.0.0.1:7001/")
+    second = Settings.from_uri(
+        "turborel://ANN@127.0.0.1:7002,127.0.0.1:7001/?tls_mode=disable"
+    )
     with pytest.raises(OperationalError):
         failover.connect(second)
     assert tried == ["7002", "7001"]

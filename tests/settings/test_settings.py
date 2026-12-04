@@ -159,7 +159,11 @@ def test_settings_are_laid_program_service_environment_default(tmp_path: Path) -
     assert settings.tls_mode is TlsMode.VERIFY_CA
     assert settings.user == "env-user"
     assert settings.application_name is None
-    assert settings.channel_binding is Binding.PREFER
+    assert settings.channel_binding is None
+    assert settings.binding_for(binds=True, over_tls=True) is Binding.REQUIRE
+    assert settings.binding_for(binds=False, over_tls=True) is Binding.PREFER
+    unverified = Settings.resolve_in(Options().set("tls_mode", "require"), env)
+    assert unverified.binding_for(binds=True, over_tls=True) is Binding.PREFER
     explicit.set("service", "test")
     assert Settings.resolve_in(explicit, env).hosts == (Tcp("test-db", 7600),)
 
@@ -249,7 +253,7 @@ def test_the_environment_and_words_are_read() -> None:
         )
     defaults = Settings.resolve_in(Options({"user": "u"}), environment({}))
     assert (defaults.tls_mode, defaults.target, defaults.connect_timeout) == (
-        TlsMode.PREFER,
+        TlsMode.VERIFY_FULL,
         TargetRole.ANY,
         30.0,
     )

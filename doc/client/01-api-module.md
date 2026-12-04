@@ -78,7 +78,9 @@ give them.
 ```python
 import turborel
 
-conn = turborel.connect(host="127.0.0.1", port=7422, user="ANN")
+conn = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
 cursor = conn.cursor()
 cursor.execute("VALUES (CAST(1.50 AS DECIMAL(4,2)), 'x')")
 print([d[1] == turborel.NUMBER for d in cursor.description])

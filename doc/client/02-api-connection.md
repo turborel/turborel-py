@@ -55,14 +55,18 @@ statement a reset of the session took is prepared again, once.
 ```python
 import turborel
 
-conn = turborel.connect(host="127.0.0.1", port=7422, user="ANN")
+conn = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
 cursor = conn.cursor()
 cursor.execute("CREATE TABLE NOTES (N INTEGER)")
 conn.commit()
 cursor.execute("INSERT INTO NOTES VALUES (1)")
 print(conn.in_transaction)
 conn.close()
-again = turborel.connect(host="127.0.0.1", port=7422, user="ANN")
+again = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
 check = again.cursor()
 check.execute("SELECT COUNT(*) FROM NOTES")
 print(check.fetchone())

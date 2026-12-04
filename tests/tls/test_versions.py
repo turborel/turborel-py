@@ -8,8 +8,8 @@ import ssl
 import pytest
 
 from turborel import OperationalError
-from turborel._settings import values
-from turborel._tls.contexts import KEY_EXCHANGE, present_held, tuned
+from turborel._settings import failover, values
+from turborel._tls.contexts import KEY_EXCHANGE, advice, present_held, tuned
 from turborel.client import Options, Settings
 
 NONE: dict[str, str] = {}
@@ -70,3 +70,28 @@ def test_a_certificate_held_in_memory_where_the_platform_can() -> None:
     held = settings.holding(b"chain", b"secret key")
     assert (held.tls.held_chain, held.tls.held_key) == (b"chain", b"secret key")
     assert "secret key" not in repr(held)
+
+
+def test_a_refusal_of_the_default_says_what_to_do() -> None:
+    """Verifies: [CLIENT TLS by mode] the default `verify-full` refused, and why.
+
+    No authority trusted: trust one by `tls_roots`, or the platform's, or
+    name a weaker mode knowingly; a certificate that does not verify, or a
+    server offering no TLS, said so in the handshake's failure, each with
+    what to do. TURBOREL_TLS_ROOTS names the authorities as `tls_roots`
+    does.
+    """
+    settings = Settings.resolve_in(
+        Options().set("user", "ann").set("host", "db"), NONE.get
+    )
+    with pytest.raises(OperationalError) as untrusted:
+        failover.context(settings.tls_mode, settings.tls)
+    assert "tls_roots" in untrusted.value.message
+    assert "weaker tls_mode knowingly" in untrusted.value.message
+    bad = ssl.SSLCertVerificationError("certificate verify failed")
+    assert "trust the authority that signed it by tls_roots" in advice(bad)
+    assert "offers no TLS here" in advice(ssl.SSLEOFError("EOF"))
+    assert advice(ValueError("other")) == ""
+    env = {"TURBOREL_TLS_ROOTS": "/etc/turborel/ca.pem"}
+    rooted = Settings.resolve_in(Options().set("user", "ann"), env.get)
+    assert rooted.tls.roots == "/etc/turborel/ca.pem"

@@ -76,6 +76,10 @@ conn.commit()
 conn.close()
 ```
 
+A connection over TCP verifies the server's certificate by default,
+`tls_mode=verify-full`: name the authority that signed it by `tls_roots`,
+or TURBOREL_TLS_ROOTS, or a weaker `tls_mode` knowingly.
+
 A transaction is committed only by `commit`: `close` rolls back one left
 open, as PEP 249 says, whatever the server's SESSION.COMMIT_AT_END.
 

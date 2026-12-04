@@ -21,7 +21,8 @@ from turborel.client import Settings
 
 secret = quote("ann's secret", safe="")
 settings = Settings.from_uri(
-    f"turborel://ANN:{secret}@127.0.0.1:7422/?application_name=ledger"
+    f"turborel://ANN:{secret}@127.0.0.1:7422/"
+    "?application_name=ledger&tls_roots=/etc/turborel/ca.pem"
 )
 conn = settings.connect()
 print(type(conn.target).__name__, conn.authorization)
@@ -110,7 +111,8 @@ from turborel.client import Settings, role
 
 try:
     Settings.from_uri(
-        f"turborel://ANN:{secret}@127.0.0.1:7422/?target=read-only"
+        f"turborel://ANN:{secret}@127.0.0.1:7422/"
+        "?target=read-only&tls_roots=/etc/turborel/ca.pem"
     ).connect()
 except Exception as e:
     print(e.sqlstate, e.message)
@@ -129,15 +131,20 @@ read-write
 `tls_mode` says how a connection over TCP uses TLS: `disable`, never;
 `prefer`, TLS if the server takes it, else plain TCP; `require`, TLS or
 no connection; `verify-ca`, the server's certificate signed by an
-authority `tls_roots` or the platform trusts; `verify-full`, that and
-of `server_name`, else the host's. `prefer` and `require` keep out an
-eavesdropper but not a server in the middle. A Unix socket or a named
+authority `tls_roots` or the platform trusts; `verify-full`, the
+default, that and of `server_name`, else the host's. `prefer` and
+`require` keep out an eavesdropper but not a server in the middle, so
+they are chosen knowingly. A connection the default refuses says why
+and what to do: trust the server's authority by `tls_roots`, or
+TURBOREL_TLS_ROOTS, or name a weaker mode. A Unix socket or a named
 pipe takes no TLS whatever the mode. A password is never sent over
 plain TCP: settings that would are refused with SQLSTATE 28000.
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
 connection: `disable`, `prefer`, or `require`, which refuses, before
-the login, settings that cannot bind, with SQLSTATE 28000. The driver
+the login, settings that cannot bind, with SQLSTATE 28000. Unnamed, it
+is `require` where SCRAM runs over TLS that `verify-ca` or
+`verify-full` verifies, else `prefer`. The driver
 binds by the certificate the server presented, `tls-server-end-point`.
 
 ```python

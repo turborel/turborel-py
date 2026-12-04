@@ -40,6 +40,7 @@ from turborel._tls.contexts import (
     roots,
     secure,
     tuned,
+    untrusted,
 )
 from turborel._transport.stream import Stream
 from turborel._transport.target import Local, Tcp, Tls, open_target, tcp_to
@@ -149,6 +150,8 @@ def context(mode: TlsMode, tls: TlsFiles) -> ssl.SSLContext | None:
     if mode is TlsMode.DISABLE:
         return None
     if mode.verifies():
+        if tls.roots is None and not tls.system_roots:
+            raise untrusted(mode.value)
         made = roots(tls.roots, platform=tls.system_roots)
         made.check_hostname = mode is TlsMode.VERIFY_FULL
     else:
@@ -192,16 +195,16 @@ def targets_of(
 
 def mechanism_of(settings: Settings, host: Host, target: Target) -> Mechanism:
     password = settings.password_for(host)
+    over_tls = isinstance(target, Tls)
     mechanism: Mechanism
     if password is not None:
-        mechanism = Scram(
-            password, channel_binding=settings.channel_binding, cache=settings.key_cache
-        )
-    elif settings.tls.certificate is not None:
+        binding = settings.binding_for(binds=True, over_tls=over_tls)
+        mechanism = Scram(password, channel_binding=binding, cache=settings.key_cache)
+    elif settings.tls.certificate is not None or settings.tls.held_chain is not None:
         mechanism = Certificate()
     else:
         mechanism = Trust()
-    binds = isinstance(mechanism, Scram) and isinstance(target, Tls)
+    binds = isinstance(mechanism, Scram) and over_tls
     if settings.channel_binding is ChannelBinding.REQUIRE and not binds:
         msg = "channel binding is required: SCRAM over TLS alone binds one"
         raise OperationalError(
@@ -285,7 +288,10 @@ def connect(settings: Settings) -> Connection:
     hosts = list(settings.hosts)
     if settings.load_balance is LoadBalance.RANDOM:
         shuffle(hosts, seed())
-    tls = context(settings.tls_mode, settings.tls)
+    # A local socket or named pipe uses no TLS, so TLS is made, and a mode
+    # it cannot make refused, only where a host over TCP is named.
+    over_tcp = any(not isinstance(h, Local) for h in hosts)
+    tls = context(settings.tls_mode, settings.tls) if over_tcp else None
     tried: list[tuple[str, Error]] = []
     for host in hosts:
         tls_here = None if isinstance(host, Local) else tls

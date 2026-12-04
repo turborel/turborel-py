@@ -36,9 +36,15 @@ def settings(uri: str, environment: dict[str, str] | None = None) -> Settings:
 
 
 def at(live: Live, query: str, *, password: bool = True) -> str:
-    """A URI of the live server over TCP: ANN, the password if `password`, `query`."""
+    """A URI of the live server over TCP: ANN, the password if `password`, `query`.
+
+    It trusts the run's authority, by `tls_roots`, unless `query` names
+    authorities of its own, so the default `verify-full` verifies.
+    """
     secret = f":{quote(live.password, safe='')}" if password else ""
-    return f"turborel://ANN{secret}@{live.host}:{live.port}/?{query}"
+    trusted = "" if "tls_roots=" in query else f"tls_roots={quote(live.ca, safe='')}"
+    joined = "&".join(q for q in (query, trusted) if q)
+    return f"turborel://ANN{secret}@{live.host}:{live.port}/?{joined}"
 
 
 def ended(connection: Connection) -> Connection:
@@ -103,8 +109,9 @@ def test_tls_by_mode(live: Live) -> None:
             at(live, f"tls_mode=verify-full&tls_roots={roots}&server_name=else")
         ).connect()
     stranger = quote(live.stranger, safe="")
-    with pytest.raises(OperationalError, match="handshake"):
-        settings(at(live, f"tls_mode=verify-ca&tls_roots={stranger}")).connect()
+    with pytest.raises(OperationalError, match="handshake") as untrusted:
+        settings(at(live, f"tls_roots={stranger}")).connect()
+    assert "trust the authority that signed it by tls_roots" in untrusted.value.message
 
 
 def test_a_local_socket_takes_no_tls(live: Live) -> None:
@@ -139,6 +146,7 @@ def test_passwords_and_services_from_their_files(live: Live, tmp_path: Path) -> 
     services = tmp_path / "services.conf"
     services.write_text(
         f"[ledger]\nhost = {live.host}\nport = {live.port}\nuser = ANN\n"
+        f"tls_roots = {live.ca}\n"
     )
     environment = {
         "TURBOREL_SERVICE": "ledger",
@@ -159,20 +167,38 @@ def test_several_servers(live: Live) -> None:
     """
     secret = quote(live.password, safe="")
     hosts = f"127.0.0.1:1,{live.host}:{live.port}"
-    ended(settings(f"turborel://ANN:{secret}@{hosts}/?connect_timeout=5").connect())
-    ended(settings(f"turborel://ANN:{secret}@{hosts}/?load_balance=random").connect())
-    ended(settings(f"turborel://ANN:{secret}@localhost:{live.port}/").connect())
+    roots = quote(live.ca, safe="")
+    ended(
+        settings(
+            f"turborel://ANN:{secret}@{hosts}/?connect_timeout=5&tls_roots={roots}"
+        ).connect()
+    )
+    ended(
+        settings(
+            f"turborel://ANN:{secret}@{hosts}/?load_balance=random&tls_roots={roots}"
+        ).connect()
+    )
+    ended(
+        settings(
+            f"turborel://ANN:{secret}@localhost:{live.port}/",
+            {"TURBOREL_TLS_ROOTS": live.ca},
+        ).connect()
+    )
     with pytest.raises(OperationalError) as none:
-        settings("turborel://ANN@127.0.0.1:1,127.0.0.1:2/?connect_timeout=5").connect()
+        settings(
+            "turborel://ANN@127.0.0.1:1,127.0.0.1:2/?connect_timeout=5&tls_mode=disable"
+        ).connect()
     assert none.value.sqlstate == "08001"
     assert "127.0.0.1 (127.0.0.1:1)" in none.value.message
     assert "127.0.0.1 (127.0.0.1:2)" in none.value.message
-    wrong = f"turborel://ANN:wrong@127.0.0.1:1,{live.host}:{live.port}/"
+    wrong = (
+        f"turborel://ANN:wrong@127.0.0.1:1,{live.host}:{live.port}/?tls_roots={roots}"
+    )
     with pytest.raises(OperationalError) as refused:
         settings(wrong).connect()
     assert refused.value.sqlstate == "28000"
     with pytest.raises(OperationalError) as unresolved:
-        settings("turborel://ANN@no-such-host.invalid/").connect()
+        settings("turborel://ANN@no-such-host.invalid/?tls_mode=disable").connect()
     assert unresolved.value.sqlstate == "08006"
 
 

@@ -79,10 +79,13 @@ address a name resolves to, every step within `connect_timeout`. Over
 TCP it uses TLS as `tls_mode` says: `DISABLE`; `PREFER`, TLS, else
 plain TCP, connecting again after a failed handshake; `REQUIRE`;
 `VERIFY_CA`, the server's certificate checked against the authorities
-trusted; `VERIFY_FULL`, and its name against `server_name`, else the
-host's. Over a local socket, no TLS. It proves a password by
-SCRAM-SHA-256, bound by the server's certificate as `channel_binding`
-says; with none, the certificate `tls.certificate` names, presented
+trusted; `VERIFY_FULL`, the default, and its name against `server_name`,
+else the host's. Over a local socket, no TLS. A mode that verifies with
+no authority trusted is refused before connecting, and a handshake that
+fails says what to do: trust the authority by `tls_roots`, or name a
+weaker mode knowingly. It proves a password by SCRAM-SHA-256, bound by
+the server's certificate as `binding_for` gives: the `channel_binding`
+named, else `require` over TLS a verifying mode checks, else `prefer`; with none, the certificate `tls.certificate` names, presented
 with `tls.key`; else trust. It sends `application_name` as the
 connection attribute `application`, and asks every capability but
 compression. A server unreachable, refusing the user, or not of the

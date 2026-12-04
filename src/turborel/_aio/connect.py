@@ -159,7 +159,7 @@ async def _attempt(settings: Settings, host: Host, target: Target) -> AsyncClien
     except Error:
         stream.close()
         raise
-    offer = Offer()
+    offer = Offer(database=settings.database, role=settings.role)
     if settings.application_name is not None:
         offer = offer.attribute(APPLICATION, settings.application_name)
     client = await logged_in(
@@ -192,7 +192,9 @@ async def connect(settings: Settings) -> AsyncClient:
     hosts = list(settings.hosts)
     if settings.load_balance is LoadBalance.RANDOM:
         failover.shuffle(hosts, failover.seed())
-    tls = failover.context(settings.tls_mode, settings.tls)
+    # TLS made only where a host over TCP is named, as `failover.connect` does.
+    over_tcp = any(not isinstance(h, Local) for h in hosts)
+    tls = failover.context(settings.tls_mode, settings.tls) if over_tcp else None
     tried: list[tuple[str, Error]] = []
     for host in hosts:
         here = None if isinstance(host, Local) else tls
@@ -209,5 +211,7 @@ async def connect(settings: Settings) -> AsyncClient:
             try:
                 return await _attempt(settings, host, target)
             except Error as e:
+                if e.sqlstate == failover.NOT_TO_RETRY:
+                    raise
                 tried.append((at, e))
     raise failover.none_kept(tried)

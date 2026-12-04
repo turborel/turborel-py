@@ -95,7 +95,8 @@ def rows_of(outcome: object) -> list[tuple[object, ...]]:
 def uri(live: Live) -> str:
     """A URI of ANN at the live server over TCP, its password given."""
     secret = quote(live.password, safe="")
-    return f"turborel://ANN:{secret}@{live.host}:{live.port}/"
+    roots = quote(live.ca, safe="")
+    return f"turborel://ANN:{secret}@{live.host}:{live.port}/?tls_roots={roots}"
 
 
 def test_callproc_reads_back_the_output_values(live: Live) -> None:

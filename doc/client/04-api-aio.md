@@ -51,7 +51,9 @@ from turborel import aio
 
 
 async def main():
-    async with await aio.connect(host="127.0.0.1", port=7422, user="ANN") as conn:
+    async with await aio.connect(
+        host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+    ) as conn:
         cursor = conn.cursor()
         await cursor.execute("VALUES 1, 2, 3")
         print([row async for row in cursor])

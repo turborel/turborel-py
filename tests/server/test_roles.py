@@ -86,5 +86,7 @@ def test_a_database_the_server_does_not_serve_is_refused(live: Live) -> None:
     assert default.authorization == "ANN"
     default.terminate()
     with pytest.raises(OperationalError) as by_uri:
-        turborel.connect(f"turborel://ANN@{live.host}:{live.port}/NO_SUCH_DB")
+        turborel.connect(
+            f"turborel://ANN@{live.host}:{live.port}/NO_SUCH_DB?tls_mode=disable"
+        )
     assert by_uri.value.sqlstate == "08004"

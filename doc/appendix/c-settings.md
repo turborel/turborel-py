@@ -13,8 +13,8 @@ layers are laid; the pool's settings come after.
 | `port` | TURBOREL_PORT | one port for every host, or one each, comma-separated | 7422 |
 | `user` | TURBOREL_USER | the user to connect as | none: it must be given |
 | `password` | TURBOREL_PASSWORD | the user's password | the password file's |
-| `tls_mode` | TURBOREL_TLS_MODE | `disable`, `prefer`, `require`, `verify-ca` or `verify-full` | `prefer` |
-| `channel_binding` | | `disable`, `prefer` or `require` | `prefer` |
+| `tls_mode` | TURBOREL_TLS_MODE | `disable`, `prefer`, `require`, `verify-ca` or `verify-full`; a Unix socket or named pipe uses no TLS whatever the mode | `verify-full` |
+| `channel_binding` | | `disable`, `prefer` or `require` | `require` for SCRAM over TLS that `verify-ca` or `verify-full` verifies, else `prefer` |
 | `application_name` | TURBOREL_APPLICATION_NAME | the program's name, sent as the connection attribute `application` | none |
 | `connect_timeout` | TURBOREL_CONNECT_TIMEOUT | each step of connecting, in whole seconds; 0 for no limit | 30 |
 | `service` | TURBOREL_SERVICE | the section of the service file to read | none |
@@ -22,7 +22,7 @@ layers are laid; the pool's settings come after.
 | `passfile` | TURBOREL_PASSFILE | the password file | `~/.turborel_pass` |
 | `target` | | `any`, `read-write` or `read-only` | `any` |
 | `load_balance` | | `disable` or `random` | `disable` |
-| `tls_roots` | | a PEM file of the authorities trusted | none |
+| `tls_roots` | TURBOREL_TLS_ROOTS | a PEM file of the authorities trusted | none |
 | `tls_system_roots` | | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate` | | a PEM file of the client's certificate chain, presented | none |
 | `tls_key` | | a PEM file of its private key | none |
