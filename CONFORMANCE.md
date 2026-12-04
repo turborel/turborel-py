@@ -8,10 +8,10 @@ turborel-client. A driver is done when every row is.
 
 The rows come from three of Turborel's documents, in their order: the
 protocol, `doc/client/05-protocol.md`; the client library,
-`doc/client/02-library.md`; and its settings, pipelines and pools,
-`doc/client/02-library-connections.md`. Each section here is one of
+`doc/client/03-library.md`; and its settings, pipelines and pools,
+`doc/client/04-library-connections.md`. Each section here is one of
 theirs, and each row cites its heading as the tests cite it (RULES.md
-D6). The headings are those of Turborel's main at 45cb0d7f. Last come
+D6). The headings are those of Turborel's main at 3a07189e. Last come
 the rows of this driver's standard API (RULES.md D2).
 
 **Done** means the driver's code for the row exists and is tested by
@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 276 |
-| The client library | 104 |
+| The protocol | 280 |
+| The client library | 105 |
 | Settings, pipelines and pools | 82 |
-| All but the standard API | 462 |
+| All but the standard API | 467 |
 
 ---
 
@@ -223,12 +223,16 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 
 | ID | Row | Citation | Status |
 |---|---|---|---|
-| P-DEBUG-1 | Granted `debugger` *(extension)*, Debug 'V' is sent: identify, attach a connection ID u64, detach, break (kind, schema, name, line, optional condition), clear a number, breakpoints, resume an action, interrupt, stack | `[PROTOCOL Debug 'V']` | done |
-| P-DEBUG-2 | Debugged 'V' read: a connection ID, a breakpoint, a count of breakpoints, or a stack (paused flag, then the pause); Attach, Detach, Clear, Resume and Interrupt answered by a Complete | `[PROTOCOL Debug 'V']` | done |
-| P-DEBUG-3 | Event 'W' read wherever a reply is read, only between requests and never ending one: paused (reason, breakpoint number, frames outermost first), timed out, cancelled, ended | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-1 | Granted `debugger` *(extension)*, Debug 'V' is sent: identify, attach a connection ID u64, detach, break (kind, schema, name, line, optional condition), clear a number, breakpoints, resume a pause's number u64 then an action, interrupt, stack, text (kind, schema, name) | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-2 | Debugged 'V' read: a connection ID, a breakpoint, a count of breakpoints, a stack (paused flag, then the pause), or a text (schema, specific name, text); Attach, Detach, Clear, Resume and Interrupt answered by a Complete | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-3 | Event 'W' read wherever a reply is read, only between requests and never ending one: paused (pause number u64, reason, breakpoint number, failed flag and error, frames outermost first), timed out, cancelled, ended | `[PROTOCOL Debug 'V']` | done |
 | P-DEBUG-4 | A frame read whole: origin (kind, schema, specific name, schema, name) if it has one, visible flag, place, line and column if given, parameters and variables (name, type as SQL writes it, value), cursors (name, open flag, query) | `[PROTOCOL Debug 'V']` | done |
 | P-DEBUG-5 | Refusals keep the session: an ID not seen 08003; a breakpoint in a routine without DEBUG 42000 (SQLCODE -104); an action the target's state does not allow TBD01 (SQLCODE -910) | `[PROTOCOL Debug 'V']` | done |
-| P-DEBUG-6 | The 18 debugger samples of the sample-frames file decoded and encoded to what their meanings say | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-6 | The 21 debugger samples of the sample-frames file decoded and encoded to what their meanings say | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-7 | Resume names the pause it answers, the number its Event and its stack give; a Resume of another pause, or a second Resume of one, refused with TBD01, nothing changed | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-8 | A pause numbered from 1; a breakpoint's condition judged by the target where it is hit, nothing paused or told where it is false; one that cannot be judged pauses with failed set to its error's text, SQLCODE and SQLSTATE first | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-9 | Text (sub-kind 9) names a routine or trigger as Break does, answered by Debugged text (sub-kind 4) with its specific name and the whole text of its definition, as ROUTINES.ROUTINE_TEXT shows it; a breakpoint's line and a frame's place count in it; refused with 42000 (SQLCODE -104) without DEBUG | `[PROTOCOL Debug 'V']` | done |
+| P-DEBUG-10 | Detach lets a paused target go before it is answered, so another connection may attach at once; a debugger its target's end detached may send Detach once more, and it succeeds | `[PROTOCOL Debug 'V']` | done |
 
 ### Composite fields
 
@@ -606,7 +610,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 
 ## The client library
 
-From `doc/client/02-library.md`, The Client Library.
+From `doc/client/03-library.md`, The Client Library.
 
 ### Connecting
 
@@ -677,6 +681,7 @@ From `doc/client/02-library.md`, The Client Library.
 | C-DEBUG-3 | The target's next event waited for with a time limit: a pause with its call stack, a timeout, a cancel or its end | `[CLIENT Debugging routines]` | done |
 | C-DEBUG-4 | A paused target resumed by a step into, over or out, or to the next breakpoint; a running one interrupted; its pause read again | `[CLIENT Debugging routines]` | done |
 | C-DEBUG-5 | A frame's parameters, variables and cursors given with their names, types and values; a frame not visible gives its origin alone | `[CLIENT Debugging routines]` | done |
+| C-DEBUG-6 | A resume names the pause it answers, from the pause's number; the text of a routine's or trigger's definition read, which lines and places count in; a breakpoint whose condition failed shows its error | `[CLIENT Debugging routines]` | done |
 
 ### Large objects
 
@@ -786,7 +791,7 @@ From `doc/client/02-library.md`, The Client Library.
 
 ## Settings, pipelines and pools
 
-From `doc/client/02-library-connections.md`, Settings, Pipelines and Pools.
+From `doc/client/04-library-connections.md`, Settings, Pipelines and Pools.
 
 ### Connecting by settings
 

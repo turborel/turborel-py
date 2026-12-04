@@ -9,7 +9,7 @@ user to connect as and a mechanism that proves it [CLIENT Connecting].
 
     >>> conn = connect("127.0.0.1", "ANN", Trust())  # doctest: +SKIP
     >>> conn.server, conn.authorization  # doctest: +SKIP
-    ('turborel 0.0.0 (alpha)', 'ANN')
+    ('turborel 0.1.0', 'ANN')
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ from turborel._codec.debug import (
     Origin,
     Pause,
     RoutineKind,
+    RoutineText,
 )
 from turborel._codec.failures import Diagnostics, Failure, Notice
 from turborel._codec.replies import Complete, Timing
@@ -200,6 +201,7 @@ __all__ = [
     "Rejected",
     "Role",
     "RoutineKind",
+    "RoutineText",
     "Rowset",
     "Scram",
     "Settings",

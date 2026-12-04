@@ -167,10 +167,8 @@ def test_the_replies_of_a_login_and_a_statement() -> None:
     """
     assert decode(ord("C"), u32(1) + b"\xff") == Challenge(b"\xff")
     key = bytes([0xAB]) * 16
-    ready = text("ANN") + key + u32(1) + text("ping") + text("turborel 0.0.0 (alpha)")
-    assert decode(ord("R"), ready) == Ready(
-        "ANN", key, ("ping",), "turborel 0.0.0 (alpha)"
-    )
+    ready = text("ANN") + key + u32(1) + text("ping") + text("turborel 0.1.0")
+    assert decode(ord("R"), ready) == Ready("ANN", key, ("ping",), "turborel 0.1.0")
     shown = repr(decode(ord("R"), ready))
     assert "key" not in shown
     assert repr(key) not in shown

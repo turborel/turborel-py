@@ -139,7 +139,7 @@ DIAGNOSED: Final = Diagnostics(
 
 MESSAGES: Final[dict[str, Reply]] = {
     "challenge": Challenge(b"r=abcdef,s=c2FsdA==,i=4096"),
-    "ready": Ready("ANN", b"\xa5" * 16, ("ping",), "turborel 0.0.0 (alpha)"),
+    "ready": Ready("ANN", b"\xa5" * 16, ("ping",), "turborel 0.1.0"),
     "prepared": Prepared(1, PARAMETERS, TWO_COLUMNS),
     "prepared-empty": Prepared(2, (), ()),
     "prepared-called": Prepared(
@@ -228,7 +228,7 @@ MESSAGES: Final[dict[str, Reply]] = {
         "01004", TRUNCATED, Diagnostics(severity="WARNING", detail="cut to 4")
     ),
     "pong": Pong(),
-    "status-server-version": Status("SERVER_VERSION", "turborel 0.0.0 (alpha)"),
+    "status-server-version": Status("SERVER_VERSION", "turborel 0.1.0"),
     "status-authorization": Status("AUTHORIZATION", "ANN"),
     "status-schema": Status("SCHEMA", "ANN"),
     "status-read-only": Status("READ_ONLY", "NO"),

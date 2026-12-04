@@ -69,7 +69,7 @@ def test_a_login_reads_statuses_then_ready() -> None:
         kind, body = peer.received()
         assert kind == HELLO
         assert text("ann") in body
-        assert (conn.authorization, conn.server) == ("ANN", "turborel 0.0.0 (alpha)")
+        assert (conn.authorization, conn.server) == ("ANN", "turborel 0.1.0")
         assert conn.granted == ("status", "ping")
         assert conn.setting("AUTHORIZATION") == "ANN"
         assert conn.target is None

@@ -25,7 +25,7 @@ conn.terminate()
 ```
 
 ```text
-turborel 0.0.0 (alpha) ANN
+turborel 0.1.0 ANN
 ```
 
 A user name is read as an identifier, so `ann` connects as ANN. A host

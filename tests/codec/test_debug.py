@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.kit import text, u32
+from tests.kit import text, u32, u64
 
 from turborel import OperationalError
 from turborel._codec.debug import Event, EventKind, Frame, Origin, Pause, RoutineKind
@@ -23,11 +23,13 @@ def test_a_frame_not_visible_shows_its_origin_alone() -> None:
     first; a frame of a statement run directly with no origin.
     """
     direct = b"\x00\x01\x00\x00" + u32(0) + u32(0) + u32(0)
-    event = decode(ord("W"), b"\x00\x01" + u32(2) + direct + HIDDEN)
+    event = decode(ord("W"), b"\x00" + u64(1) + b"\x01\x00" + u32(2) + direct + HIDDEN)
     origin = Origin(RoutineKind.FUNCTION, "BOB", "F_1", "BOB", "F")
     assert event == Event(
         EventKind.PAUSED,
         Pause(
+            1,
+            None,
             None,
             (
                 Frame(
@@ -60,8 +62,8 @@ def test_a_frame_not_visible_shows_its_origin_alone() -> None:
     ("kind", "body"),
     [
         (ord("W"), b"\x04"),
-        (ord("W"), b"\x00\x02" + u32(0)),
-        (ord("W"), b"\x00\x01" + u32(1) + b"\x01\x03"),
+        (ord("W"), b"\x00" + u64(1) + b"\x02" + u32(0)),
+        (ord("W"), b"\x00" + u64(1) + b"\x01\x00" + u32(1) + b"\x01\x03"),
         (ord("V"), b"\x04"),
         (ord("V"), b"\x00" + u32(1)),
     ],

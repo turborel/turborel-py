@@ -68,7 +68,7 @@ class Core:
 
     @property
     def server(self) -> str:
-        """The server's product, as `turborel 0.0.0 (alpha)`."""
+        """The server's product, as `turborel 0.1.0`."""
         return self._session.server
 
     @property

@@ -42,6 +42,8 @@ CONDITIONS: Final = 17
 TIME: Final = 18
 DECLARED: Final = 19
 CALLED: Final = 20
+DATABASE: Final = 21
+ROLE: Final = 22
 
 DIAGNOSTICS: Final = frozenset(range(SEVERITY, CONSTRAINT + 1))
 """The tags of a failure's and a Notice's tail, 7 to 15."""
@@ -124,3 +126,10 @@ def write_number(w: Writer, tag: int, n: int) -> None:
     if n:
         w.u8(tag)
         w.u32(n)
+
+
+def write_text(w: Writer, tag: int, text: str | None) -> None:
+    """`tag` and the string `text`, unless None."""
+    if text is not None:
+        w.u8(tag)
+        w.string(text)

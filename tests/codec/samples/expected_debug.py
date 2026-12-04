@@ -21,6 +21,7 @@ from turborel._codec.debug import (
     Origin,
     Pause,
     RoutineKind,
+    RoutineText,
 )
 
 if TYPE_CHECKING:
@@ -31,6 +32,8 @@ if TYPE_CHECKING:
 RAISE_PAY: Final = Breakpoint(1, "ANN", "RAISE_PAY", 4)
 PAUSE: Final = Pause(
     1,
+    1,
+    None,
     (
         Frame(
             Origin(RoutineKind.PROCEDURE, "ANN", "RAISE_PAY", "ANN", "RAISE_PAY"),
@@ -55,9 +58,12 @@ REQUESTS: Final[dict[str, Callable[[], bytes]]] = {
     ).encode(),
     "debug-clear": lambda: debug.clear(1).encode(),
     "debug-breakpoints": lambda: debug.breakpoints().encode(),
-    "debug-resume": lambda: debug.resume(Action.OVER).encode(),
+    "debug-resume": lambda: debug.resume(1, Action.OVER).encode(),
     "debug-interrupt": lambda: debug.interrupt().encode(),
     "debug-stack": lambda: debug.stack().encode(),
+    "debug-text": lambda: debug.text(
+        (RoutineKind.PROCEDURE, "ANN", "RAISE_PAY")
+    ).encode(),
 }
 """Each Debug request's sample."""
 
@@ -68,8 +74,14 @@ REPLIES: Final[dict[str, Reply]] = {
     "debugged-running": Debugged(stacked=True),
     "debugged-stack": Debugged(stacked=True, pause=PAUSE),
     "event-paused": Event(EventKind.PAUSED, PAUSE),
+    "event-paused-failed": Event(EventKind.PAUSED, Pause(2, 1, "no Z", ())),
+    "debugged-text": Debugged(
+        text=RoutineText(
+            "ANN", "RAISE_PAY", "CREATE PROCEDURE RAISE_PAY ()\nBEGIN\nEND"
+        )
+    ),
     "event-timed-out": Event(EventKind.TIMED_OUT),
-    "event-cancelled": Event(EventKind.CANCELLED),
+    "event-canceled": Event(EventKind.CANCELLED),
     "event-ended": Event(EventKind.ENDED),
 }
 """Each Debugged's and Event's sample."""

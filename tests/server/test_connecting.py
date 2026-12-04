@@ -43,6 +43,7 @@ DEFAULT_ASKED = (
     "change-user", "query-attributes", "connection-attributes", "multi-statement",
     "commit-position", "copy", "row-counts", "generated-values", "fetch-ends",
     "conditions", "declared-types", "parameter-modes", "debugger", "columns",
+    "database", "role",
 )  # fmt: skip
 
 
@@ -196,23 +197,25 @@ def test_tls_and_scram_sha_256_plus(live: Live) -> None:
     assert "handshake" in failure.value.message
 
 
-@pytest.mark.parametrize("version", [ssl.TLSVersion.TLSv1_3, ssl.TLSVersion.TLSv1_2])
-def test_scram_plus_binds_by_the_server_s_certificate(
-    live: Live, version: ssl.TLSVersion
-) -> None:
+def test_scram_plus_binds_by_the_server_s_certificate(live: Live) -> None:
     """Verifies: [PROTOCOL Mechanisms] scram-sha-256-plus, its channel bound.
 
-    [CLIENT Connecting] SCRAM-SHA-256-PLUS over TLS 1.3 and over TLS 1.2,
-    bound by tls-server-end-point, the certificate the server presented,
-    as Python's ssl exports no keying material for tls-exporter (RULES.md
-    D8); a binding required and made, the server accepting it.
+    [CLIENT Connecting] SCRAM-SHA-256-PLUS over TLS 1.3, bound by
+    tls-server-end-point, the certificate the server presented, as
+    Python's ssl exports no keying material for tls-exporter (RULES.md
+    D8); a binding required and made, the server accepting it. A server
+    of its default, TLS 1.3 alone, refuses a client of TLS 1.2.
     """
-    context = trusting(live.ca)
-    context.minimum_version = context.maximum_version = version
     scram = Scram(live.password, channel_binding=ChannelBinding.REQUIRE)
+    context = trusting(live.ca)
     conn = connect_tls((live.host, live.port), context, "ANN", scram, "localhost")
     assert conn.authorization == "ANN"
     conn.terminate()
+    old = trusting(live.ca)
+    old.minimum_version = old.maximum_version = ssl.TLSVersion.TLSv1_2
+    with pytest.raises(OperationalError) as refused:
+        connect_tls((live.host, live.port), old, "ANN", scram, "localhost")
+    assert refused.value.sqlstate == "08006"
 
 
 def test_a_client_certificate_proves_its_user(live: Live) -> None:

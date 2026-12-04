@@ -38,7 +38,7 @@ def frame(kind: str, body: bytes = b"") -> bytes:
 def ready(
     user: str = "ANN",
     capabilities: tuple[str, ...] = (),
-    server: str = "turborel 0.0.0 (alpha)",
+    server: str = "turborel 0.1.0",
     key: bytes = bytes(range(16)),
 ) -> bytes:
     """A Ready of `user`, granting `capabilities`."""

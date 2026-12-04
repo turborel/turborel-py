@@ -27,8 +27,9 @@ release's number.
 
 ## Alpha
 
-Turborel is in alpha, version **0.0.0**, until its first release, and so
-is turborel-py. While the version is 0.y.z nothing is promised: the
+Turborel is in alpha, version **0.1.0**, and so is turborel-py, at
+**0.0.0**. The driver keeps 0.0.0 until it is first published, then takes
+the number of the Turborel release it is published with. While the version is 0.y.z nothing is promised: the
 driver's API, its behaviour and the protocol it speaks may change in any
 build. The first stable release is **1.0.0**, with Turborel's.
 
@@ -43,7 +44,7 @@ refuses the connection (SQLSTATE 08004).
 
 | Driver | Turborel | Protocol |
 |---|---|---|
-| 0.0.0 (alpha) | 0.0.0 (alpha) | 1 |
+| 0.0.0 (alpha) | 0.1.0 | 1 |
 
 ## Where the version is
 

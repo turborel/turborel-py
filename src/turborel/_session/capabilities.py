@@ -40,6 +40,10 @@ DEBUGGER: Final = "debugger"
 """The routine debugger: Debug, and the Event sent unasked (an extension)."""
 COLUMNS: Final = "columns"
 """CopyColumns: a copy's rows by column, as text, with `copy` (an extension)."""
+DATABASE: Final = "database"
+"""Says Hello may name its database, tail 21 (an extension)."""
+ROLE: Final = "role"
+"""Says Hello and ChangeUser may name the role set, tail 22 (an extension)."""
 
 ALL: Final = (
     NOTICES,
@@ -64,6 +68,8 @@ ALL: Final = (
     PARAMETER_MODES,
     DEBUGGER,
     COLUMNS,
+    DATABASE,
+    ROLE,
 )
 """Every capability of version 1, in the order Ready grants them."""
 

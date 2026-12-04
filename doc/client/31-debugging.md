@@ -19,14 +19,16 @@ conn.debug_clear(number)
 conn.debug_breakpoints() -> tuple[Breakpoint, ...]
 conn.debug_wait(timeout=None) -> Event | None
 conn.debug_stack() -> Pause | None
-conn.debug_resume(action=Action.CONTINUE)
+conn.debug_resume(pause, action=Action.CONTINUE)
 conn.debug_interrupt()
+conn.debug_text(name, *, schema="", kind=RoutineKind.PROCEDURE) -> RoutineText
 
 RoutineKind.PROCEDURE | RoutineKind.FUNCTION | RoutineKind.TRIGGER
 Action.INTO | Action.OVER | Action.OUT | Action.CONTINUE
 EventKind.PAUSED | EventKind.TIMED_OUT | EventKind.CANCELLED | EventKind.ENDED
 Breakpoint(number, schema, name, line, condition)
-Event(kind, pause) | Pause(breakpoint, frames)
+Event(kind, pause) | Pause(number, breakpoint, failed, frames)
+RoutineText(schema, specific_name, text)
 Frame(origin, visible, place, line, column, parameters, variables, cursors)
 Origin(kind, specific_schema, specific_name, schema, name)
 Named(name, data_type, value) | CursorShown(name, open, query)
@@ -70,9 +72,10 @@ none came in time, or if a notice or a setting's status came instead,
 which is taken. A connection over a stream given to `open` waits only
 without limit.
 
-An `Event` of `kind` `PAUSED` holds the `Pause`: the number of the
-breakpoint it paused at, or None at the end of a step, and its
-`frames`, its call stack, the outermost first and the paused
+An `Event` of `kind` `PAUSED` holds the `Pause`: its `number`, from 1,
+the number of the `breakpoint` it paused at, or None at the end of a
+step, `failed`, the error's text, its SQLCODE and SQLSTATE first, of a
+breakpoint whose condition could not be judged, and its `frames`, its call stack, the outermost first and the paused
 statement's last. `TIMED_OUT` says the target, paused longer than
 DEBUGGER.PAUSE_TIMEOUT_MS, went on by itself; `CANCELLED` that its
 statement was cancelled while it was paused; `ENDED` that its session
@@ -90,11 +93,19 @@ variables, and its `variables` are each a `Named` of its `name`, its
 `name`, whether it is `open`, and its `query`. `debug_stack` gives the
 target's pause again, or None if it runs.
 
-**Going on.** `debug_resume` tells the paused target how to go on:
+**Text.** `debug_text` gives a `RoutineText`: the routine's or
+trigger's schema, specific name and the whole text of its definition,
+as INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT shows it, which a
+breakpoint's line and a frame's place count in.
+
+**Going on.** `debug_resume` tells the target paused at the pause
+numbered `pause`, the number its event or its stack gave, how to go on:
 `INTO` to its next statement in whatever frame; `OVER` to the next of
 this frame or one it returns to; `OUT` to the next of the frame this one
 returns to; `CONTINUE` to a breakpoint. `debug_interrupt` tells the
-running target to pause at its next statement.
+running target to pause at its next statement. A resume of another
+pause, or a second of one, is refused and changes nothing, so a resume
+meant for a pause that timed out never lets a later one go.
 
 ## ERRORS
 
@@ -102,9 +113,9 @@ running target to pause at its next statement.
 |---|---|
 | `debugger` not granted, before anything is sent | -919, 08006 |
 | An ID of no connection served whose session this one may debug | the server's, 08003 |
-| A breakpoint in a routine its user neither owns nor holds DEBUG on | -104, 42000 |
+| A breakpoint in, or the text of, a routine its user neither owns nor holds DEBUG on | -104, 42000 |
 | No such routine or line | -103, 42000 |
-| A request the target's state does not allow: a resume of a target not paused, a second attach, any but `debug_id` and `debug_attach` attached to none | -910, TBD01 |
+| A request the target's state does not allow: a resume of a target not paused or of another pause, a second resume of one pause, a second attach, any but `debug_id` and `debug_attach` attached to none | -910, TBD01 |
 | A `timeout` of `debug_wait` over a stream given to `open`, the connection kept | -919, 08006 |
 | A reply where an event was waited for | -919, 08006, the connection lost |
 
@@ -138,11 +149,11 @@ print(point.number, point.line)
 calling = threading.Thread(target=target.query, args=("CALL RAISE_PAY(10)",))
 calling.start()
 for step in (Action.OVER, Action.CONTINUE):
-    event = debugger.debug_wait(10)
-    frame = event.pause.frames[-1]
-    print(event.kind.name, event.pause.breakpoint, frame.origin.name, frame.line)
+    pause = debugger.debug_wait(10).pause
+    frame = pause.frames[-1]
+    print(pause.number, pause.breakpoint, frame.origin.name, frame.line)
     print([(n.name, n.value) for n in frame.parameters + frame.variables])
-    debugger.debug_resume(step)
+    debugger.debug_resume(pause.number, step)
 calling.join()
 debugger.debug_detach()
 debugger.terminate()
@@ -152,9 +163,9 @@ target.terminate()
 
 ```text
 1 4
-PAUSED 1 RAISE_PAY 4
+1 1 RAISE_PAY 4
 [('PCT', 10), ('N', 0)]
-PAUSED None RAISE_PAY 5
+2 None RAISE_PAY 5
 [('PCT', 10), ('N', 0)]
 ```
 

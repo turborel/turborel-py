@@ -96,11 +96,7 @@ CORPUS = [
     (ord("E"), FAILURE + b"\x07" + text("ERROR") + b"\x0f" + text("PK")),
     (
         ord("R"),
-        text("ANN")
-        + bytes(16)
-        + u32(1)
-        + text("ping")
-        + text("turborel 0.0.0 (alpha)"),
+        text("ANN") + bytes(16) + u32(1) + text("ping") + text("turborel 0.1.0"),
     ),
     (
         ord("P"),

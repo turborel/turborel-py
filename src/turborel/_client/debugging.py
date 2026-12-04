@@ -16,7 +16,14 @@ from typing import TYPE_CHECKING
 
 from turborel._client.bulk import Bulk
 from turborel._codec import debug
-from turborel._codec.debug import Action, Breakpoint, Event, Pause, RoutineKind
+from turborel._codec.debug import (
+    Action,
+    Breakpoint,
+    Event,
+    Pause,
+    RoutineKind,
+    RoutineText,
+)
 from turborel._errors import Error, connection_failure
 from turborel._session import debugging, ops
 
@@ -113,14 +120,35 @@ class Debugging(Bulk):
             raise self._session.lose_by("the server sent no breakpoints")
         return told.breakpoints
 
-    def debug_resume(self, action: Action = Action.CONTINUE) -> None:
-        """The paused target told to go on: into, over, out, or on to a breakpoint.
+    def debug_resume(self, pause: int, action: Action = Action.CONTINUE) -> None:
+        """The target told to go on from the pause numbered `pause`.
+
+        Into, over, out, or on to a breakpoint, as `action` says; `pause`
+        is the number its Event or its stack gave.
 
         Raises:
-            Error: SQLSTATE TBD01 if the target is not paused, or this
-                connection is attached to none.
+            Error: SQLSTATE TBD01 if the target is not paused at that pause,
+                as of one already resumed or timed out, or this connection
+                is attached to none.
         """
-        self._run(debugging.done(self._session, debug.resume(action)))
+        self._run(debugging.done(self._session, debug.resume(pause, action)))
+
+    def debug_text(
+        self, name: str, *, schema: str = "", kind: RoutineKind = RoutineKind.PROCEDURE
+    ) -> RoutineText:
+        """The whole text of the routine or trigger `name`, as lines count in it.
+
+        Named as `debug_break` names it; the text is the definition's, as
+        INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT shows it.
+
+        Raises:
+            Error: -104, 42000, if the user holds no DEBUG on it; TBD01 if
+                this connection is attached to none.
+        """
+        told = self._debugged(debug.text((kind, schema, name)))
+        if told.text is None:
+            raise self._session.lose_by("the server sent no routine's text")
+        return told.text
 
     def debug_interrupt(self) -> None:
         """The running target told to pause at the next statement it may be seen in.

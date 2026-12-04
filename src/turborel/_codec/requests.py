@@ -72,9 +72,16 @@ class Hello:
     capabilities: Sequence[str] = ()
     attributes: tail.Attributes = ()
     version: int = VERSION
+    database: str | None = None
+    """Tail 21: the database to open, of a server that serves several."""
+    role: str | None = None
+    """Tail 22: the role to set, as SET ROLE would, before Ready."""
 
     def encode(self) -> bytes:
-        """Its frame: version, user, mechanism, initial bytes, capabilities, tail 1."""
+        """Its frame: version, user, mechanism, initial bytes, capabilities.
+
+        Then its tail: 1 attributes, 21 database, 22 role.
+        """
         w = Writer()
         w.u32(self.version)
         w.string(self.user)
@@ -82,6 +89,8 @@ class Hello:
         w.octets(self.initial)
         w.strings(self.capabilities)
         tail.write_attributes(w, self.attributes)
+        tail.write_text(w, tail.DATABASE, self.database)
+        tail.write_text(w, tail.ROLE, self.role)
         return _framed(HELLO, w)
 
 
@@ -355,13 +364,16 @@ class ChangeUser:
     user: str
     mechanism: str
     initial: bytes = b""
+    role: str | None = None
+    """Tail 22: the role to set, with `role`."""
 
     def encode(self) -> bytes:
-        """Its frame: user, mechanism, initial bytes."""
+        """Its frame: user, mechanism, initial bytes, tail 22 role."""
         w = Writer()
         w.string(self.user)
         w.string(self.mechanism)
         w.octets(self.initial)
+        tail.write_text(w, tail.ROLE, self.role)
         return _framed(CHANGE_USER, w)
 
 

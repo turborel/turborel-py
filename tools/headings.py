@@ -1,8 +1,8 @@
 """The headings a test may cite, as turborel's documents give them.
 
 Taken from turborel's doc/client/05-protocol.md (`PROTOCOL`), and from
-02-library.md and 02-library-connections.md (`CLIENT`), at main's commit
-45cb0d7f. A heading the documents rename or add is changed here in the
+03-library.md and 04-library-connections.md (`CLIENT`), at main's commit
+3a07189e. A heading the documents rename or add is changed here in the
 same commit as the code that follows it (RULES.md D6, R-TRACE-2). Each
 document's title, its first heading, is one of its headings too.
 """
@@ -54,6 +54,9 @@ PROTOCOL: Final = frozenset(
         "Debug 'V'",
         "Debugged 'V'",
         "Event 'W'",
+        "A refusal before Hello",
+        "A refusal not to be retried",
+        "See also",
         "Description 'D'",
         "Rows 'B'",
         "Suspended 'S'",
@@ -72,7 +75,7 @@ PROTOCOL: Final = frozenset(
 
 CLIENT: Final = frozenset(
     {
-        # 02-library.md
+        # 03-library.md
         "The Client Library",
         "Connecting",
         "Timeouts",
@@ -88,8 +91,8 @@ CLIENT: Final = frozenset(
         "Controlling the session",
         "Copying and exporting",
         "The SQL-agent",
-        # 02-library-connections.md
-        "Settings, Pipelines and Pools",
+        # 04-library-connections.md
+        "Connection Settings, Pipelines and Pools",
         "Connecting by settings",
         "Where settings come from",
         "The connection URI",
@@ -100,9 +103,14 @@ CLIENT: Final = frozenset(
         "Pipelines",
         "Pools",
         "The SCRAM key cache",
+        "Versions and key exchange",
+        "A certificate held in memory",
+        "What the certificate says",
+        "Replacing credentials",
+        "See also",
     }
 )
-"""The headings of doc/client/02-library.md and 02-library-connections.md."""
+"""The headings of doc/client/03-library.md and 04-library-connections.md."""
 
 DOCUMENTS: Final = {"PROTOCOL": PROTOCOL, "CLIENT": CLIENT}
 """Each document's tag in a citation, and its headings."""

@@ -75,7 +75,7 @@ seconds here, and is shown the call stack, the outermost frame first.
 
 ```python
 def show(event):
-    print(event.kind.name, "at breakpoint", event.pause.breakpoint)
+    print(event.kind.name, event.pause.number, "at breakpoint", event.pause.breakpoint)
     for frame in event.pause.frames:
         origin = frame.origin
         print(f"  {origin.kind.name} {origin.schema} {origin.name}", end=" ")
@@ -89,26 +89,29 @@ calling = threading.Thread(
     target=lambda: called.append(target.query("CALL RAISE_PAY(10)"))
 )
 calling.start()
-show(debugger.debug_wait(10))
+paused = debugger.debug_wait(10)
+show(paused)
 ```
 
 ```text
-PAUSED at breakpoint 1
+PAUSED 1 at breakpoint 1
   PROCEDURE ANN RAISE_PAY line 4 column 3
     PCT INTEGER = 10
     N INTEGER = 0
 ```
 
-A step over runs the UPDATE and pauses at the next statement, at the end
+A resume names the pause it answers by its number. A step over runs
+the UPDATE and pauses at the next statement, at the end
 of a step rather than at a breakpoint.
 
 ```python
-debugger.debug_resume(Action.OVER)
-show(debugger.debug_wait(10))
+debugger.debug_resume(paused.pause.number, Action.OVER)
+paused = debugger.debug_wait(10)
+show(paused)
 ```
 
 ```text
-PAUSED at breakpoint None
+PAUSED 2 at breakpoint None
   PROCEDURE ANN RAISE_PAY line 5 column 3
     PCT INTEGER = 10
     N INTEGER = 0
@@ -118,7 +121,7 @@ Continuing lets the session run to its next breakpoint, or here to the
 end of its CALL, which completes on the target's thread.
 
 ```python
-debugger.debug_resume(Action.CONTINUE)
+debugger.debug_resume(paused.pause.number, Action.CONTINUE)
 calling.join()
 print("CALL completed with", called[0].sqlstate)
 target.query("ROLLBACK")

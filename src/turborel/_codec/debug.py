@@ -1,4 +1,4 @@
-"""The routine debugger's messages, with the capability `debugger` (an extension).
+"""The routine debugger's messages, with the capability `debugger`.
 
 [PROTOCOL Debug 'V'] [PROTOCOL Debugged 'V'] [PROTOCOL Event 'W'] What a
 debugger's connection asks of the session it debugs, another
@@ -9,14 +9,16 @@ debugger's requests.
     Debug 'V'       what u8: 0 identify; 1 attach, connection u64; 2 detach;
                     3 break, kind u8, schema, name, line u32, conditioned
                     flag, the condition if 1; 4 clear, number u32;
-                    5 breakpoints; 6 resume, action u8; 7 interrupt; 8 stack
+                    5 breakpoints; 6 resume, pause u64, action u8;
+                    7 interrupt; 8 stack; 9 text, kind u8, schema, name
     Debugged 'V'    what u8: 0 connection, ID u64; 1 breakpoint; 2 its
                     breakpoints, count u32, then each; 3 stack, paused flag,
-                    the pause if 1
+                    the pause if 1; 4 text, schema, specific name, text
     Event 'W'       what u8: 0 paused, a pause; 1 timed out; 2 cancelled;
                     3 ended
-    pause           reason u8, 0 a breakpoint, its number u32, 1 a step;
-                    frames, count u32, then each, the outermost first
+    pause           number u64; reason u8, 0 a breakpoint, its number u32,
+                    1 a step; failed flag, the error if 1; frames, count
+                    u32, then each, the outermost first
     frame           has origin flag, then kind u8, specific schema and
                     name, schema and name; visible flag; has place flag,
                     the character u64; has line flag, line u32 and column
@@ -139,10 +141,15 @@ class Frame:
 
 @dataclass(frozen=True, slots=True)
 class Pause:
-    """A target paused: at a breakpoint, its number, or a step's end; its frames."""
+    """A target paused: its number, why, a failed condition's error, its frames."""
 
+    number: int
+    """The pause's number, from 1, which a resume of it names."""
     breakpoint: int | None
     """The number of the breakpoint it paused at; None of a step's end."""
+    failed: str | None
+    """Of a breakpoint whose condition could not be judged, the error's text,
+    its SQLCODE and SQLSTATE first; None otherwise."""
     frames: tuple[Frame, ...]
     """Its call stack, the outermost first, the paused statement's last."""
 
@@ -154,6 +161,15 @@ class Event:
     kind: EventKind
     pause: Pause | None = None
     """Of PAUSED, the pause."""
+
+
+@dataclass(frozen=True, slots=True)
+class RoutineText:
+    """A routine's or trigger's whole text, which lines and places count in."""
+
+    schema: str
+    specific_name: str
+    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +185,8 @@ class Debugged:
     stacked: bool = False
     """Whether it answers Stack, of `pause`, None if the target runs."""
     pause: Pause | None = None
+    text: RoutineText | None = None
+    """Text's: the routine's specific name and its definition's whole text."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,9 +245,12 @@ def breakpoints() -> Debug:
     return Debug(5)
 
 
-def resume(action: Action) -> Debug:
-    """Resume the paused target as `action` says."""
-    return Debug(6, bytes([action]))
+def resume(pause: int, action: Action) -> Debug:
+    """Resume the target from the pause numbered `pause`, as `action` says."""
+    w = Writer()
+    w.u64(pause)
+    w.u8(action)
+    return Debug(6, w.data())
 
 
 def interrupt() -> Debug:
@@ -240,6 +261,16 @@ def interrupt() -> Debug:
 def stack() -> Debug:
     """Stack: the target's pause, if it is paused."""
     return Debug(8)
+
+
+def text(routine: tuple[RoutineKind, str, str]) -> Debug:
+    """Text: the whole text of the routine of kind, schema and name `routine`."""
+    kind, schema, name = routine
+    w = Writer()
+    w.u8(kind)
+    w.string(schema)
+    w.string(name)
+    return Debug(9, w.data())
 
 
 def _given(w: Writer, text: str | None) -> None:
@@ -287,13 +318,15 @@ def _frame(r: Reader) -> Frame:
 
 
 def read_pause(r: Reader) -> Pause:
-    """A pause: at a breakpoint or a step's end, then its frames."""
+    """A pause: its number, why, a failed condition's error, its frames."""
+    number = r.u64()
     reason = r.u8()
     if reason not in (_AT_BREAKPOINT, _STEPPED):
         msg = f"no pause is for reason {reason}"
         raise r.malformed(msg)
-    number = r.u32() if reason == _AT_BREAKPOINT else None
-    return Pause(number, tuple(r.items(_frame)))
+    at = r.u32() if reason == _AT_BREAKPOINT else None
+    failed = _text_given(r)
+    return Pause(number, at, failed, tuple(r.items(_frame)))
 
 
 def read_debugged(r: Reader) -> Debugged:
@@ -307,6 +340,8 @@ def read_debugged(r: Reader) -> Debugged:
         return Debugged(breakpoints=tuple(r.items(read_breakpoint)))
     if what == _STACKED:
         return Debugged(stacked=True, pause=read_pause(r) if r.flag() else None)
+    if what == _TEXT:
+        return Debugged(text=RoutineText(r.string(), r.string(), r.string()))
     msg = f"no Debugged reply is of kind {what}"
     raise r.malformed(msg)
 
@@ -329,3 +364,4 @@ _CONNECTION: Final = 0
 _BREAKPOINT: Final = 1
 _LISTED: Final = 2
 _STACKED: Final = 3
+_TEXT: Final = 4

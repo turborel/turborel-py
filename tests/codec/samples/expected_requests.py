@@ -24,6 +24,8 @@ EVERY: Final = ("status", "describe", "cursors", "compression", "declared-types"
 REQUESTS: Final[dict[str, Callable[[], bytes]]] = {
     "hello-ping": lambda: q.Hello(*ANN, capabilities=("ping",)).encode(),
     "hello-none": lambda: q.Hello(*ANN).encode(),
+    "hello-database": lambda: q.Hello(*ANN, database="SALES").encode(),
+    "hello-role": lambda: q.Hello(*ANN, role="CLERK").encode(),
     "hello-every": lambda: q.Hello(
         *ANN, capabilities=EVERY, attributes=(("application", "app"),)
     ).encode(),
@@ -66,6 +68,9 @@ REQUESTS: Final[dict[str, Callable[[], bytes]]] = {
     "ping": lambda: q.Ping().encode(),
     "reset": lambda: q.Reset().encode(),
     "change-user": lambda: q.ChangeUser("BOB", "password", b"secret").encode(),
+    "change-user-role": lambda: q.ChangeUser(
+        "BOB", "password", b"secret", role="CLERK"
+    ).encode(),
     "copy-in": lambda: q.CopyIn("S.T", ("ID", "NAME"), ends=True).encode(),
     "copy-in-every-column": lambda: q.CopyIn("T").encode(),
     # Its values are character strings, as a copy of text sends them.

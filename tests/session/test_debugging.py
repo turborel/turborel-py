@@ -63,7 +63,7 @@ def test_each_request_is_sent_and_its_reply_given() -> None:
         assert point == Breakpoint(1, "ANN", "P", 4, "X > 1")
         assert conn.debug_breakpoints() == (point,)
         assert conn.debug_stack() is None
-        conn.debug_resume(Action.OUT)
+        conn.debug_resume(3, Action.OUT)
         conn.debug_interrupt()
         conn.debug_clear(1)
         conn.debug_detach()
@@ -74,7 +74,7 @@ def test_each_request_is_sent_and_its_reply_given() -> None:
             b"\x03\x01" + text("") + text("P") + u32(4) + b"\x01" + text("X > 1"),
         )
         assert [body[0] for _, body in sent] == [0, 1, 3, 5, 8, 6, 7, 4, 2]
-        assert sent[5][1] == b"\x06\x02"
+        assert sent[5][1] == b"\x06" + u64(3) + b"\x02"
 
 
 def test_an_event_is_kept_and_ends_no_request() -> None:
@@ -125,7 +125,7 @@ def test_what_the_debugger_is_refused() -> None:
         conn = granted(peer, "debugger")
         peer.reply(error(-910, "TBD01", "not attached"))
         with pytest.raises(OperationalError) as state:
-            conn.debug_resume()
+            conn.debug_resume(1)
         assert (state.value.sqlcode, state.value.sqlstate) == (-910, "TBD01")
         peer.reply(error(-104, "42000", "no DEBUG"))
         with pytest.raises(ProgrammingError):

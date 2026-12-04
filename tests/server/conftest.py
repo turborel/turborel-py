@@ -13,7 +13,8 @@ session, its database in a directory of the set-up's own, made with its
 owner ANN by `turboreld user add`, on loopback port 17431 (TURBOREL_TEST_PORT) and
 on a Unix socket, with TLS on, the client authority trusted, local
 clients trusted, SCRAM taken without TLS too, no delay after a failed
-login and few PBKDF2 iterations, and a schema of ANN's;
+login and few PBKDF2 iterations, a schema of ANN's, and ANN signing in
+by password or certificate;
 and stops it at the end.
 """
 
@@ -174,6 +175,8 @@ def live() -> Iterator[Live]:
         owner = connect(("127.0.0.1", port), OWNER, Trust())
         owner.query(f"CREATE SCHEMA AUTHORIZATION {OWNER}")
         owner.query("COMMIT")
+        # The owner signs in by its certificate too, as by its password.
+        owner.query(f"ALTER USER {OWNER} SIGN IN BY PASSWORD OR CERTIFICATE")
         owner.terminate()
         yield Live(
             "127.0.0.1",

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from live import Live
 
-    from turborel.client import Connection, Event, Frame
+    from turborel.client import Connection, Event, Frame, Pause
 
 PROCEDURE = """CREATE PROCEDURE DRAISE(IN PCT INTEGER) MODIFIES SQL DATA
 BEGIN
@@ -54,12 +54,12 @@ def pair(live: Live) -> Iterator[tuple[Connection, Connection]]:
             conn.terminate()
 
 
-def paused(event: Event | None) -> tuple[int | None, Frame]:
-    """The breakpoint an Event paused at, if any, and its innermost frame."""
+def paused(event: Event | None) -> tuple[Pause, Frame]:
+    """The pause an Event told, and its innermost frame."""
     assert event is not None
     assert event.kind is EventKind.PAUSED
     assert event.pause is not None
-    return event.pause.breakpoint, event.pause.frames[-1]
+    return event.pause, event.pause.frames[-1]
 
 
 def test_a_debugger_pauses_steps_and_resumes_its_target(
@@ -86,8 +86,8 @@ def test_a_debugger_pauses_steps_and_resumes_its_target(
     )
     running.start()
     try:
-        number, frame = paused(debugger.debug_wait(10.0))
-        assert number == point.number
+        pause, frame = paused(debugger.debug_wait(10.0))
+        assert (pause.breakpoint, pause.failed) == (point.number, None)
         assert frame.origin is not None
         assert (frame.origin.kind, frame.origin.name) == (
             RoutineKind.PROCEDURE,
@@ -101,11 +101,53 @@ def test_a_debugger_pauses_steps_and_resumes_its_target(
         stacked = debugger.debug_stack()
         assert stacked is not None
         assert stacked.frames[-1] == frame
-        debugger.debug_resume(Action.OVER)
-        number, frame = paused(debugger.debug_wait(10.0))
-        assert (number, frame.line) == (None, 5)
+        debugger.debug_resume(pause.number, Action.OVER)
+        with pytest.raises(Error) as twice:
+            debugger.debug_resume(pause.number, Action.OVER)
+        assert twice.value.sqlstate == "TBD01"
+        stepped, frame = paused(debugger.debug_wait(10.0))
+        assert (stepped.number, stepped.breakpoint, frame.line) == (
+            pause.number + 1,
+            None,
+            5,
+        )
         debugger.debug_clear(point.number)
-        debugger.debug_resume(Action.CONTINUE)
+        debugger.debug_resume(stepped.number, Action.CONTINUE)
+    finally:
+        running.join(10.0)
+    assert [type(c) for c in called] == [Complete]
+    debugger.debug_detach()
+    target.query("ROLLBACK")
+
+
+def test_a_routine_s_text_and_a_condition_that_fails(
+    pair: tuple[Connection, Connection],
+) -> None:
+    """Verifies: [CLIENT Debugging routines] the text, and a failed condition shown.
+
+    [PROTOCOL Debug 'V'] Text gives the routine's specific name and the
+    whole text its lines count in; a breakpoint whose condition is false
+    pauses nothing, one whose condition cannot be judged pauses with the
+    error in its pause.
+    """
+    target, debugger = pair
+    debugger.debug_attach(target.debug_id())
+    told = debugger.debug_text("DRAISE")
+    assert told.schema == "ANN"
+    assert "UPDATE DSTAFF" in told.text.splitlines()[3]
+    debugger.debug_break("DRAISE", 4, condition="PCT > 50")
+    failing = debugger.debug_break("DRAISE", 5, condition="1 / (PCT - 10) > 0")
+    called: list[object] = []
+    running = threading.Thread(
+        target=lambda: called.append(target.query("CALL DRAISE(10)"))
+    )
+    running.start()
+    try:
+        pause, frame = paused(debugger.debug_wait(10.0))
+        assert (pause.breakpoint, frame.line) == (failing.number, 5)
+        assert pause.failed is not None
+        assert "22012" in pause.failed
+        debugger.debug_resume(pause.number, Action.CONTINUE)
     finally:
         running.join(10.0)
     assert [type(c) for c in called] == [Complete]
@@ -120,15 +162,16 @@ def test_what_a_debugger_is_refused(
 
     08003 of an ID no connection served has; TBD01, SQLCODE -910, of a
     request but Identify and Attach of a connection attached to none, or
-    a second Attach; 42000, SQLCODE -104, of a breakpoint in a routine its
-    user neither owns nor holds DEBUG on.
+    a second Attach; 42000, SQLCODE -104, of a breakpoint in, or the text
+    of, a routine its user neither owns nor holds DEBUG on. An Attach
+    right after a Detach succeeds, and a Detach after the target's end.
     """
     target, debugger = pair
     with pytest.raises(OperationalError) as none:
         debugger.debug_attach(1 << 60)
     assert none.value.sqlstate == "08003"
     with pytest.raises(Error) as unattached:
-        debugger.debug_resume()
+        debugger.debug_resume(1)
     assert (unattached.value.sqlcode, unattached.value.sqlstate) == (-910, "TBD01")
     debugger.debug_attach(target.debug_id())
     with pytest.raises(ProgrammingError) as nowhere:
@@ -138,7 +181,16 @@ def test_what_a_debugger_is_refused(
         debugger.debug_attach(target.debug_id())
     assert again.value.sqlstate == "TBD01"
     debugger.debug_detach()
+    debugger.debug_attach(target.debug_id())
+    debugger.debug_detach()
     assert not debugger.is_lost
+    ending = connect((live.host, live.port), "ANN", Trust())
+    debugger.debug_attach(ending.debug_id())
+    ending.terminate()
+    ended = debugger.debug_wait(10.0)
+    assert ended is not None
+    assert ended.kind is EventKind.ENDED
+    debugger.debug_detach()
     users = target.query(
         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'DBOB'"
     )
@@ -152,6 +204,9 @@ def test_what_a_debugger_is_refused(
         with pytest.raises(ProgrammingError) as foreign:
             bob.debug_break("DRAISE", 4, schema="ANN")
         assert (foreign.value.sqlcode, foreign.value.sqlstate) == (-104, "42000")
+        with pytest.raises(ProgrammingError) as unseen:
+            bob.debug_text("DRAISE", schema="ANN")
+        assert unseen.value.sqlstate == "42000"
         bob.debug_detach()
     finally:
         bob.terminate()

@@ -1,6 +1,6 @@
 """Tests against Turborel's sample frames, `doc/client/05-protocol-frames.tsv`.
 
-The file is copied into `samples/` at Turborel's main commit 45cb0d7f,
+The file is copied into `samples/` at Turborel's main commit 3a07189e,
 as RULES.md D15 says, so the tests read what they read at that commit
 whatever the machine holds.
 """
@@ -74,7 +74,7 @@ def test_every_line_is_read_as_the_page_lays_it_out() -> None:
     protocol has or `-`, the whole frame its header too, and a meaning;
     each frame's length is its body's.
     """
-    assert len(SAMPLES) == 167
+    assert len(SAMPLES) == 173
     names = [s.name for s in SAMPLES]
     assert len(set(names)) == len(names)
     for s in SAMPLES:

@@ -75,6 +75,10 @@ def test_an_exact_number_of_39_digits_is_refused(conn: Connection) -> None:
     with pytest.raises(ProgrammingError) as literal:
         conn.query(f"VALUES {10**38}")
     assert (literal.value.sqlcode, literal.value.sqlstate) == (-103, "42000")
+    with pytest.raises(DataError) as whole:
+        conn.query(f"VALUES CAST('{10**38}' AS NUMERIC(38,0))")
+    assert whole.value.sqlstate == "22003"
+    conn.query("ROLLBACK")
     with pytest.raises(DataError) as text:
         conn.query("VALUES CAST('1E400' AS DOUBLE PRECISION)")
     assert text.value.sqlstate == "22003"
