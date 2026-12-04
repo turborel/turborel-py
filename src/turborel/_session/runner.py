@@ -8,10 +8,10 @@ to every call after it, as turborel-client's connection does.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Final, TypeVar
 
 from turborel._errors import Error
-from turborel._session.ops import Send, refused
+from turborel._session.ops import Send, refused, told_its_end
 
 if TYPE_CHECKING:
     from turborel._session.ops import Frame, Steps
@@ -40,6 +40,9 @@ def run(stream: Stream, session: Session, steps: Steps[_T]) -> _T:
             return result
         except Error:
             if session.is_lost():
+                if told_its_end(session):
+                    # The server's last reply read: its end read too.
+                    stream.drain()
                 stream.close()
             raise
         try:
@@ -59,12 +62,30 @@ def run(stream: Stream, session: Session, steps: Steps[_T]) -> _T:
 def refusal(stream: Stream, session: Session) -> Error | None:
     """The Error the server sent before it closed, read once a write failed.
 
-    A server may refuse a connection before reading its Hello, with one
-    Error and no tail, then close (08004 past SERVER.MAX_CONNECTIONS):
-    the client whose write fails reads one frame and gives that Error
-    [PROTOCOL A refusal before Hello].
+    A server ends a connection after its last reply, then reads what the
+    client still sends and closes: a refusal before Hello (08004 past
+    SERVER.MAX_CONNECTIONS), or the Error of a request that fails the
+    connection, with requests pipelined behind it. The client whose write
+    fails reads what came, to the end, and gives the last Error [PROTOCOL
+    A refusal before Hello] [PROTOCOL The end of a connection].
     """
     try:
-        return refused(stream.read_frame(session.max_body), session)
+        stream.set_timeout(_ENDING_WITHIN)
     except Error:
         return None
+    last: Error | None = None
+    for _ in range(_FRAMES_READ):
+        try:
+            frame = stream.read_frame_or_end(session.max_body)
+        except Error:
+            break
+        if frame is None:
+            break
+        last = refused(frame, session) or last
+    return last
+
+
+_ENDING_WITHIN: Final = 1.0
+"""How long the frames after a failed write are read for."""
+_FRAMES_READ: Final = 1024
+"""The most frames read after a failed write, in search of the last Error."""

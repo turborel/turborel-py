@@ -198,6 +198,16 @@ def terminated(session: Session, frame: Frame) -> None:
         raise connection_failure(msg)
 
 
+def told_its_end(session: Session) -> bool:
+    """Whether the connection was lost by the server's own Error, its last reply.
+
+    The server then ends the connection, so the client reads to its end
+    [PROTOCOL The end of a connection]; a failure the client found itself,
+    as a malformed frame, has no end of the server's to read.
+    """
+    return getattr(session.lost, "failure", None) is not None
+
+
 def refused(frame: Frame, session: Session) -> DriverError | None:
     """The failure an Error frame holds, of a server that refused before Hello."""
     compression = session.told.compress is not None

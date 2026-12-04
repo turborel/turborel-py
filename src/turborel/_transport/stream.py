@@ -13,11 +13,13 @@ import socket
 from typing import IO, Final
 
 from turborel._codec.frames import HEADER_BYTES, decode_header
-from turborel._errors import connection_failure
+from turborel._errors import Error, connection_failure
 from turborel._transport.timeouts import io_failed
 
 _RESERVED: Final = 64 * 1024
 """The most of a body read at once: past it, the body grows as bytes arrive."""
+_ENDING_WITHIN: Final = 1.0
+"""How long the end of a connection is read for, as the server waits for it."""
 
 
 class Stream:
@@ -136,6 +138,28 @@ class Stream:
             first + self.read_exact(HEADER_BYTES - 1), max_body
         )
         return kind, self.read_exact(length)
+
+    def drain(self) -> None:
+        """Read to the end of the stream, before it is closed, as the server ends it.
+
+        What the server sends after its last reply is thrown away, at most
+        64 KiB or for one second, so the client closes once the server has,
+        and no reset loses the reply [PROTOCOL The end of a connection].
+        """
+        if isinstance(self._held, socket.socket):
+            try:
+                self._held.settimeout(_ENDING_WITHIN)
+            except OSError:
+                return
+        taken = 0
+        while taken < _RESERVED:
+            try:
+                part = self._read(_RESERVED - taken)
+            except Error:
+                return
+            if not part:
+                return
+            taken += len(part)
 
     def read_to_end(self, most: int) -> bytes:
         """What the server sends until it closes, at most `most` bytes."""

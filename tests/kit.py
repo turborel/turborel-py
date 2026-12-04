@@ -2,13 +2,16 @@
 
 A `Peer` is the server's end of a socket pair: a test queues the frames
 the server sends before the client reads them, and reads back what the
-client sent, all on one thread, with no network (R-TEST-5, R-TEST-7).
+client sent, with no network (R-TEST-5, R-TEST-7). It ends a connection
+as the server does: its side shut down, what the client still sends
+read for a second, then the socket closed.
 """
 
 from __future__ import annotations
 
 import socket
 import struct
+import threading
 from typing import Self
 
 from turborel._codec.fields import Writer
@@ -99,6 +102,12 @@ def rows(*values: tuple[bool, ...]) -> bytes:
     return frame("B", body)
 
 
+ENDING_OCTETS = 64 * 1024
+"""The most a server reads of what its client sends as a connection ends."""
+ENDING_WITHIN = 1.0
+"""How long it reads it for."""
+
+
 class Peer:
     """The server's end of a socket pair, the client's end given to the driver."""
 
@@ -111,18 +120,45 @@ class Peer:
         self.client, self._server = socket.socketpair()
         self._server.settimeout(5)
         self.client.settimeout(10)
+        self._ending: threading.Thread | None = None
+        self._heard = bytearray()
+        self._told = threading.Condition()
+        self._ended = False
 
     def reply(self, *frames: bytes) -> None:
         """Queue `frames`, as the server sends them."""
         self._server.sendall(b"".join(frames))
 
     def close(self) -> None:
-        """End what the server sends, as a server closes after its last reply.
+        """End the connection as the server does after its last reply.
 
-        The client may still write, as it writes Terminate before it reads
-        to the close.
+        Its side shut down, so the client reads the end; what the client
+        still sends read, until it closes, 64 KiB are read or a second
+        passes, and kept for `received`; then the socket closed [PROTOCOL
+        The end of a connection].
         """
         self._server.shutdown(socket.SHUT_WR)
+        self._ending = threading.Thread(target=self._drain, daemon=True)
+        self._ending.start()
+
+    def _drain(self) -> None:
+        """Read what the client still sends, then close: the third and fourth steps."""
+        self._server.settimeout(ENDING_WITHIN)
+        try:
+            while len(self._heard) < ENDING_OCTETS:
+                part = self._server.recv(ENDING_OCTETS - len(self._heard))
+                if not part:
+                    break
+                with self._told:
+                    self._heard += part
+                    self._told.notify_all()
+        except OSError:
+            pass
+        finally:
+            self._server.close()
+            with self._told:
+                self._ended = True
+                self._told.notify_all()
 
     def received(self) -> tuple[int, bytes]:
         """The next frame the client sent: its kind and body."""
@@ -130,6 +166,8 @@ class Peer:
         return kind, self._read(length)
 
     def _read(self, count: int) -> bytes:
+        if self._ending is not None:
+            return self._heard_read(count)
         data = b""
         while len(data) < count:
             part = self._server.recv(count - len(data))
@@ -138,6 +176,14 @@ class Peer:
             data += part
         return data
 
+    def _heard_read(self, count: int) -> bytes:
+        """`count` bytes of what was read as the connection ended."""
+        with self._told:
+            self._told.wait_for(lambda: len(self._heard) >= count or self._ended, 10)
+            data = bytes(self._heard[:count])
+            del self._heard[:count]
+            return data
+
     def __enter__(self) -> Self:
         """It."""
         return self
@@ -145,4 +191,6 @@ class Peer:
     def __exit__(self, *_: object) -> None:
         """Both ends closed."""
         self.client.close()
+        if self._ending is not None:
+            self._ending.join(10)
         self._server.close()

@@ -1,6 +1,6 @@
 """Tests against Turborel's sample frames, `doc/client/05-protocol-frames.tsv`.
 
-The file is copied into `samples/` at Turborel's main commit 3a07189e,
+The file is copied into `samples/` at Turborel's main commit 3bcad7bf,
 as RULES.md D15 says, so the tests read what they read at that commit
 whatever the machine holds.
 """

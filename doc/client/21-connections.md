@@ -129,7 +129,11 @@ connection of its own and waits for the server to close it.
 | A statement cancelled | -920, TB920 |
 
 A failure of class 08 but 08003, or of class 28 at login, loses the
-connection; so does any failure of its stream.
+connection; so does any failure of its stream. The server ends a
+connection after its last reply, as it fails, refuses or ends it: the
+driver reads that reply and the end of the stream before it closes, and
+gives the server's Error, not 08006, even with requests pipelined
+behind the one it failed, or a write that failed after it.
 
 ## EXAMPLES
 

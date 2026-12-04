@@ -102,6 +102,7 @@ def test_a_refused_login_raises_the_server_s_failure() -> None:
     mechanism = Answering()
     with Peer() as peer:
         peer.reply(error(-919, "28000", "the user or the password is wrong"))
+        peer.close()
         with pytest.raises(OperationalError) as failure:
             Connection.open(peer.client, "ANN", mechanism)
     assert (failure.value.sqlcode, failure.value.sqlstate) == (-919, "28000")

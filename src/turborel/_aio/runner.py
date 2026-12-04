@@ -7,10 +7,10 @@ losing the connection.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Final, TypeVar
 
 from turborel._errors import Error
-from turborel._session.ops import Send, refused
+from turborel._session.ops import Send, refused, told_its_end
 
 if TYPE_CHECKING:
     from turborel._aio.streams import AsyncStream
@@ -39,6 +39,9 @@ async def run(stream: AsyncStream, session: Session, steps: Steps[_T]) -> _T:
             return result
         except Error:
             if session.is_lost():
+                if told_its_end(session):
+                    # The server's last reply read: its end read too.
+                    await stream.drain()
                 stream.close()
             raise
         try:
@@ -56,8 +59,21 @@ async def run(stream: AsyncStream, session: Session, steps: Steps[_T]) -> _T:
 
 
 async def refusal(stream: AsyncStream, session: Session) -> Error | None:
-    """The Error the server sent before it closed, as `runner.refusal` reads it."""
-    try:
-        return refused(await stream.read_frame(session.max_body), session)
-    except Error:
-        return None
+    """The last Error the server sent before it closed, as `runner.refusal` reads it."""
+    stream.set_timeout(_ENDING_WITHIN)
+    last: Error | None = None
+    for _ in range(_FRAMES_READ):
+        try:
+            frame = await stream.read_frame_or_end(session.max_body)
+        except Error:
+            break
+        if frame is None:
+            break
+        last = refused(frame, session) or last
+    return last
+
+
+_ENDING_WITHIN: Final = 1.0
+"""How long the frames after a failed write are read for."""
+_FRAMES_READ: Final = 1024
+"""The most frames read after a failed write, in search of the last Error."""

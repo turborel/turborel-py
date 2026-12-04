@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import io
-import threading
 from typing import IO, TYPE_CHECKING, cast
 
 import pytest
-from tests.kit import Peer, error, notice, ready
+from tests.kit import Peer, complete, error, notice, ready
 
 from turborel import OperationalError
 from turborel._auth.mechanisms import Trust
@@ -29,21 +28,12 @@ def test_a_refusal_before_hello_gives_its_error() -> None:
     with Peer() as peer:
         peer.reply(error(-919, "08004", "too many connections"))
         peer.close()
-        draining = threading.Thread(target=drained, args=(peer,))
-        draining.start()
         with pytest.raises(OperationalError) as refused:
             Connection.open(peer.client, "ANN", Trust())
-        draining.join(10.0)
     assert (refused.value.sqlstate, refused.value.message) == (
         "08004",
         "too many connections",
     )
-
-
-def drained(peer: Peer) -> None:
-    """Read what the client sends until it closes, as a refusing server does."""
-    while peer._server.recv(4096):  # noqa: SLF001  # The server's end, read here.
-        pass
 
 
 class Refusing(io.RawIOBase):
@@ -147,3 +137,44 @@ def test_a_role_for_change_user_needs_role_granted() -> None:
             conn.change_user("BOB", Trust(), role="CLERK")
         assert refused.value.sqlstate == "08006"
         assert not conn.is_lost
+
+
+def test_a_server_of_tls_alone_refuses_a_client_in_the_clear() -> None:
+    """Verifies: [PROTOCOL The end of a connection] a plain client refused before Hello.
+
+    A server that takes TCP over TLS alone sends one Error, 08004, then
+    ends the connection: the client reads that Error before the end and
+    gives it, the server's own message.
+    """
+    with Peer() as peer:
+        peer.reply(
+            error(-919, "08004", "this server takes TCP connections over TLS only")
+        )
+        peer.close()
+        with pytest.raises(OperationalError) as refused:
+            Connection.open(peer.client, "ANN", Trust())
+    assert (refused.value.sqlstate, refused.value.message) == (
+        "08004",
+        "this server takes TCP connections over TLS only",
+    )
+
+
+def test_a_fatal_error_ends_a_pipeline_with_the_server_s_own() -> None:
+    """Verifies: [PROTOCOL The end of a connection] a fatal Error, requests behind it.
+
+    The server answers the first of three pipelined requests, fails the
+    connection at the second and ends it: the run gives the server's
+    Error, not a failure of the stream's, and the connection is lost.
+    """
+    with Peer() as peer:
+        peer.reply(ready())
+        conn = Connection.open(peer.client, "ANN", Trust())
+        peer.reply(complete(), error(-919, "08006", "the server stops"))
+        peer.close()
+        pipeline = conn.pipeline()
+        for _ in range(3):
+            pipeline.query("DELETE FROM T")
+        with pytest.raises(OperationalError) as ended:
+            pipeline.run()
+        assert ended.value.message == "the server stops"
+        assert conn.is_lost

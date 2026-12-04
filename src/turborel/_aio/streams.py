@@ -26,6 +26,12 @@ if TYPE_CHECKING:
 _RESERVED: Final = 64 * 1024
 
 
+_ENDING_OCTETS: Final = 64 * 1024
+"""The most read of a connection's end, as the server reads of its client's."""
+_ENDING_WITHIN: Final = 1.0
+"""How long a connection's end is read for."""
+
+
 class AsyncStream:
     """A stream to a server, its reads and writes awaited."""
 
@@ -102,6 +108,24 @@ class AsyncStream:
             first + await self._read(HEADER_BYTES - 1), max_body
         )
         return kind, (await self._read(length)) if length else b""
+
+    async def drain(self) -> None:
+        """Read to the end of the stream before it is closed, as `Stream.drain` does."""
+        if self._blocking is not None:
+            await asyncio.to_thread(self._blocking.drain)
+            return
+        assert self._reader is not None  # noqa: S101
+        taken = 0
+        while taken < _ENDING_OCTETS:
+            try:
+                part = await asyncio.wait_for(
+                    self._reader.read(_ENDING_OCTETS - taken), _ENDING_WITHIN
+                )
+            except (TimeoutError, OSError):
+                return
+            if not part:
+                return
+            taken += len(part)
 
     def close(self) -> None:
         """Close it; closing one already closed does nothing."""
