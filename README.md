@@ -28,7 +28,8 @@ SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, a database and a role named at
 login, prepared statements and cursors,
 procedures called with each parameter's mode, the routine debugger,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
-environment and service and password files, several servers, pipelines
+environment and service and password files, several servers, connecting
+again while a database is opened again in place, pipelines
 and pools.
 
 The driver was built in milestones, M0 to M8, each done.

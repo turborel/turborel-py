@@ -5,7 +5,11 @@ for each connection with `load_balance=random`, and each address a
 host's name resolves to in turn, every step within the connect timeout.
 A server reached, logged in to and of the role the settings ask is
 kept; another is left and the next tried. With none kept, the failure
-says why each was not. [CLIENT TLS by mode] says how each uses TLS.
+says why each was not. A round that kept none, one host refusing as its
+database is opened again (SQLSTATE 08T02), is made again after a wait,
+each twice the one before and at least as long as the round took, while
+the wait ends within the connect timeout from the first round.
+[CLIENT TLS by mode] says how each uses TLS.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ from __future__ import annotations
 import secrets
 import socket
 import ssl
+import time
 from enum import Enum
 from typing import TYPE_CHECKING, Final, TypeVar
 
@@ -61,6 +66,9 @@ DRAW_SHIFT: Final = 33
 _U64: Final = (1 << 64) - 1
 NOT_TO_RETRY: Final = "08T01"
 """SQLSTATE 08T01: a connection refused that is not to be retried."""
+REOPENING: Final = "08T02"
+"""SQLSTATE 08T02: a login refused while the database is opened again in
+place, which passes once it is open."""
 INVALID_AUTHORIZATION: Final = "28000"
 """SQLSTATE 28000: credentials refused, or a channel binding that cannot be made."""
 ROLE_QUERY: Final = "SELECT ROLE FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'"
@@ -282,8 +290,32 @@ def none_kept(tried: list[tuple[str, Error]]) -> Error:
 def connect(settings: Settings) -> Connection:
     """A connection to the first server the settings let keep.
 
+    A round of the hosts that kept none, one refusing as its database is
+    opened again (08T02), is made again after a wait while the connect
+    timeout allows, as `again` says.
+
     Raises:
         Error: As `Settings.connect` raises.
+    """
+    began = time.monotonic()
+    wait = 0.0
+    while True:
+        start = time.monotonic()
+        kept = _round(settings)
+        if not isinstance(kept, list):
+            return kept
+        wait = pause(wait, time.monotonic() - start)
+        if not again(kept, time.monotonic() - began, wait, settings.connect_timeout):
+            raise none_kept(kept)
+        time.sleep(wait)
+
+
+def _round(settings: Settings) -> Connection | list[tuple[str, Error]]:
+    """One round of the hosts: a connection kept, or each failure in turn.
+
+    Raises:
+        Error: A refusal not to be retried (08T01), or a failure of the
+            settings' TLS.
     """
     hosts = list(settings.hosts)
     if settings.load_balance is LoadBalance.RANDOM:
@@ -307,4 +339,31 @@ def connect(settings: Settings) -> Connection:
                     # never tried again, no next host tried.
                     raise
                 tried.append((at, e))
-    raise none_kept(tried)
+    return tried
+
+
+def pause(before: float, round_took: float) -> float:
+    """The wait, in seconds, before the next round.
+
+    After a round that took `round_took` and the wait `before`: twice that
+    wait, or the round's time if longer, so the rounds cost a server no
+    more than half the time.
+    """
+    return max(before * 2, round_took)
+
+
+def again(
+    tried: list[tuple[str, Error]],
+    spent: float,
+    wait: float,
+    limit: float | None,
+) -> bool:
+    """Whether the round that `tried` is made again after `wait` seconds.
+
+    Only if one host refused as its database is opened again (08T02) and
+    the wait ends within `limit` of the first round's start, `spent` ago.
+    With no connect timeout there is no bound to keep, and no round is
+    made again.
+    """
+    within = limit is not None and spent + wait < limit
+    return within and any(e.sqlstate == REOPENING for _, e in tried)

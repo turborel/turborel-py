@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import sys
+import time
 from typing import TYPE_CHECKING
 
 from turborel._aio.client import AsyncClient
@@ -186,8 +187,32 @@ async def _attempt(settings: Settings, host: Host, target: Target) -> AsyncClien
 async def connect(settings: Settings) -> AsyncClient:
     """A connection to the first server the settings let keep.
 
+    A round that kept none, one host refusing with 08T02, is made again
+    as `failover.connect` makes it, the wait yielding to the event loop.
+
     Raises:
         Error: As `Settings.connect` raises.
+    """
+    began = time.monotonic()
+    wait = 0.0
+    while True:
+        start = time.monotonic()
+        kept = await _round(settings)
+        if not isinstance(kept, list):
+            return kept
+        wait = failover.pause(wait, time.monotonic() - start)
+        spent = time.monotonic() - began
+        if not failover.again(kept, spent, wait, settings.connect_timeout):
+            raise failover.none_kept(kept)
+        await asyncio.sleep(wait)
+
+
+async def _round(settings: Settings) -> AsyncClient | list[tuple[str, Error]]:
+    """One round of the hosts, as `failover._round` makes it.
+
+    Raises:
+        Error: A refusal not to be retried (08T01), or a failure of the
+            settings' TLS.
     """
     hosts = list(settings.hosts)
     if settings.load_balance is LoadBalance.RANDOM:
@@ -214,4 +239,4 @@ async def connect(settings: Settings) -> AsyncClient:
                 if e.sqlstate == failover.NOT_TO_RETRY:
                     raise
                 tried.append((at, e))
-    raise failover.none_kept(tried)
+    return tried

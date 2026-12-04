@@ -91,7 +91,12 @@ connection attribute `application`, and asks every capability but
 compression. A server unreachable, refusing the user, or not of the
 role `target` asks is passed for the next; the first kept is given. A
 refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
-and no next server is tried.
+and no next server is tried. A round of the hosts that kept none, one
+refusing with SQLSTATE 08T02 as its database is opened again in place,
+is made again after a wait, while the wait ends within
+`connect_timeout` from the first round. Each wait is twice the one
+before, and at least as long as the round took; with
+`connect_timeout=0`, no limit, no round is made again.
 The connections one `Settings` makes share its `key_cache`.
 
 **Roles.** `role` gives a connection's server's `Role`, `READ_WRITE`,

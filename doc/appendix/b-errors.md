@@ -48,11 +48,14 @@ SQLCODE -919 and SQLSTATE 08006, ends the connection too; so does a
 session the server no longer serves, as of a service before it
 restarted, which it refuses with 08006.
 
-A login the server rejects while it reopens its database fails with
-SQLSTATE 08004, an `OperationalError`: the credentials were not
-refused, and connecting again, once the database is open, succeeds.
-With several servers ([Settings](../client/26-settings.md)) the next is
-tried, as after any failure. A refusal of 08T01 is not to be
+A login the server rejects while its database is opened again in
+place, as a replica's node starts, is deposed or takes over, fails with
+SQLSTATE 08T02, an `OperationalError`: the credentials were not
+refused, and the refusal passes once the database is open. The driver
+connects again on its own within `connect_timeout`
+([Settings](../client/26-settings.md)), each wait twice the one before;
+with several servers the next is tried in each round, as after any
+failure. A refusal of 08T01 is not to be
 retried: it is given as the server told it, and no next server is
 tried. A server may refuse before it reads the Hello, as past
 SERVER.MAX_CONNECTIONS, with one Error, 08004, and close; the driver,
@@ -69,6 +72,7 @@ its Hello unwritten, reads that Error and gives it.
 | 01T01 | | a notice: Reset or ChangeUser rolled back the transaction that was active |
 | 01T03 | | a notice before Ready: the user's default role, granted no more, passed over |
 | 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
+| 08T02 | -919 | a login refused while the database is opened again in place: connected again within the connect timeout |
 
 ## Raised by the driver
 

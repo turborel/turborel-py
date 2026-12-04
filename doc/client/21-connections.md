@@ -125,6 +125,7 @@ connection of its own and waits for the server to close it.
 | A database the server does not serve, or a server refusing before it reads the Hello, as past SERVER.MAX_CONNECTIONS | -919, 08004 |
 | A role not granted, at login, Reset or ChangeUser, the connection closed | the server's, 0P000 |
 | A connection refused while its database is held REFUSED, not to be retried | -919, 08T01 |
+| A login refused while the database is opened again in place, after the rounds `connect_timeout` allows | -919, 08T02 |
 | A certificate held in memory, where the platform has no anonymous file of memory | -919, 08006 |
 | A statement cancelled | -920, TB920 |
 
