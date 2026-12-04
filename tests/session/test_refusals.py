@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import sys
+import threading
 
 import pytest
 from tests.kit import Peer, error, notice, ready
@@ -13,26 +13,32 @@ from turborel._settings import failover
 from turborel.client import Connection, Settings
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="waits on turborel#104: the server's reset drops its Error on Windows",
-)
-def test_a_refusal_before_hello_is_read_once_the_write_fails() -> None:
+def test_a_refusal_before_hello_gives_its_error() -> None:
     """Verifies: [PROTOCOL A refusal before Hello] one Error, the connection closed.
 
     The server refuses before it reads the Hello, as past
-    SERVER.MAX_CONNECTIONS, then closes: the client's write fails, it
-    reads the one frame, and gives that Error, SQLSTATE 08004.
+    SERVER.MAX_CONNECTIONS, with one Error and no tail, then ends what it
+    sends and reads until the client closes, as the server does: the
+    client gives that Error, SQLSTATE 08004.
     """
     with Peer() as peer:
         peer.reply(error(-919, "08004", "too many connections"))
-        peer._server.close()  # noqa: SLF001  # The server gone after its Error.
+        peer.close()
+        draining = threading.Thread(target=drained, args=(peer,))
+        draining.start()
         with pytest.raises(OperationalError) as refused:
             Connection.open(peer.client, "ANN", Trust())
+        draining.join(10.0)
     assert (refused.value.sqlstate, refused.value.message) == (
         "08004",
         "too many connections",
     )
+
+
+def drained(peer: Peer) -> None:
+    """Read what the client sends until it closes, as a refusing server does."""
+    while peer._server.recv(4096):  # noqa: SLF001  # The server's end, read here.
+        pass
 
 
 def test_a_default_role_passed_over_is_told_before_ready() -> None:
