@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from turborel import ProgrammingError
 from turborel.client import Connection, Offer, Rowset, Tcp, Trust, connect, connect_to
 
 if TYPE_CHECKING:
@@ -118,6 +119,28 @@ def test_a_parameter_cut_by_its_type_warns(conn: Connection) -> None:
         ("abcde",),
         ("uvwxy",),
     ]
+    conn.query("ROLLBACK")
+
+
+def test_a_parameter_past_the_longest_string_is_refused(conn: Connection) -> None:
+    """Verifies: [CLIENT Prepared statements] a `?` past 32767 characters, 07006.
+
+    A string parameter compared with a column, one longer than the
+    longest string, 32767 characters or octets, is refused with SQLSTATE
+    07006 and never cut; one of 32767 is compared whole, matching nothing.
+    """
+    conn.query("CREATE TABLE LONGEST (V VARCHAR(5), B VARBINARY(5))")
+    conn.query("INSERT INTO LONGEST VALUES ('abcde', X'0102030405')")
+    by_text = conn.prepare("SELECT V FROM LONGEST WHERE V = ?")
+    assert rows_of(conn.execute(by_text, ("x" * 32767,))) == []
+    with pytest.raises(ProgrammingError) as past:
+        conn.execute(by_text, ("x" * 32768,))
+    assert past.value.sqlstate == "07006"
+    by_octets = conn.prepare("SELECT V FROM LONGEST WHERE B = ?")
+    assert rows_of(conn.execute(by_octets, (bytes(32767),))) == []
+    with pytest.raises(ProgrammingError) as octets:
+        conn.execute(by_octets, (bytes(32768),))
+    assert octets.value.sqlstate == "07006"
     conn.query("ROLLBACK")
 
 
