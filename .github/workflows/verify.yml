@@ -40,6 +40,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: The environment uv.lock pins
         run: uv sync --locked
+      # The engine the live tests run on, named in the log: the nightly
+      # image's digest and the turborel commit it was built from.
+      - name: Engine image
+        if: runner.os == 'Linux'
+        run: |
+          docker pull --quiet ghcr.io/turborel/turborel:nightly
+          docker inspect --format '{{index .RepoDigests 0}} {{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/turborel/turborel:nightly
       - name: The live tests' server, Turborel's nightly image
         # On Linux alone: the image is Linux's, and GitHub's macOS and
         # Windows runners have no Docker to run it, so there the live tests
@@ -64,6 +71,13 @@ jobs:
           python-version: "3.15"
       - name: The environment uv.lock pins
         run: uv sync --locked
+      # The engine the live tests run on, named in the log: the nightly
+      # image's digest and the turborel commit it was built from.
+      - name: Engine image
+        if: runner.os == 'Linux'
+        run: |
+          docker pull --quiet ghcr.io/turborel/turborel:nightly
+          docker inspect --format '{{index .RepoDigests 0}} {{index .Config.Labels "org.opencontainers.image.revision"}}' ghcr.io/turborel/turborel:nightly
       - name: The live tests' server, Turborel's nightly image
         # On Linux alone: the image is Linux's, and GitHub's macOS and
         # Windows runners have no Docker to run it, so there the live tests

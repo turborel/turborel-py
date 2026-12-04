@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import threading
+from typing import IO, TYPE_CHECKING, cast
 
 import pytest
 from tests.kit import Peer, error, notice, ready
@@ -11,6 +13,9 @@ from turborel import OperationalError
 from turborel._auth.mechanisms import Trust
 from turborel._settings import failover
 from turborel.client import Connection, Settings
+
+if TYPE_CHECKING:
+    from _typeshed import ReadableBuffer, WriteableBuffer
 
 
 def test_a_refusal_before_hello_gives_its_error() -> None:
@@ -39,6 +44,51 @@ def drained(peer: Peer) -> None:
     """Read what the client sends until it closes, as a refusing server does."""
     while peer._server.recv(4096):  # noqa: SLF001  # The server's end, read here.
         pass
+
+
+class Refusing(io.RawIOBase):
+    """A stream whose writes fail, as to a server gone, that holds one frame."""
+
+    def __init__(self, frame: bytes) -> None:
+        """A stream holding `frame`, to be read after a write fails."""
+        super().__init__()
+        self._held = io.BytesIO(frame)
+
+    def readable(self) -> bool:
+        """It is read."""
+        return True
+
+    def writable(self) -> bool:
+        """It is written, and every write fails."""
+        return True
+
+    def readinto(self, buffer: WriteableBuffer) -> int:
+        """Bytes of the frame held."""
+        data = self._held.read(len(memoryview(buffer)))
+        memoryview(buffer)[: len(data)] = data
+        return len(data)
+
+    def write(self, data: ReadableBuffer) -> int:
+        """Fail, as a write to a connection the server has reset."""
+        del data
+        raise BrokenPipeError(32, "the server closed the connection")
+
+
+@pytest.mark.parametrize("sqlstate", ["08004", "08T01"])
+def test_a_failed_hello_write_reads_the_server_s_error(sqlstate: str) -> None:
+    """Verifies: [PROTOCOL A refusal before Hello] the Error read once a write fails.
+
+    A Hello that cannot be written, the server having refused and closed,
+    reads one frame: its Error is given, 08004 or 08T01, not the write's
+    08006.
+    """
+    held = Refusing(error(-919, sqlstate, "refused before Hello"))
+    with pytest.raises(OperationalError) as refused:
+        Connection.open(cast("IO[bytes]", held), "ANN", Trust())
+    assert (refused.value.sqlstate, refused.value.message) == (
+        sqlstate,
+        "refused before Hello",
+    )
 
 
 def test_a_default_role_passed_over_is_told_before_ready() -> None:
