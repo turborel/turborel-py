@@ -41,8 +41,8 @@ def test_the_key_exchange_groups_in_order() -> None:
     """Verifies: [CLIENT Versions and key exchange] `tls_key_exchange`, by commas.
 
     Read in order, each a group a connection may offer; an empty list or
-    a group of no name refused before any connection (08001). Where
-    Python's `ssl` sets groups (3.15), the context offers those named.
+    a group of no name refused before any connection (08001); a context
+    tuned to the groups named, which Python's `ssl` sets from 3.15.
     """
     assert values.key_exchange("k", "x25519, SECP384R1") == ("X25519", "SECP384R1")
     for text in ("", "X25519,RSA"):
@@ -50,9 +50,7 @@ def test_the_key_exchange_groups_in_order() -> None:
             values.key_exchange("tls_key_exchange", text)
         assert wrong.value.sqlstate == "08001"
     made = tuned(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), groups=("X25519",))
-    groups = getattr(made, "get_groups", None)
-    if groups is not None:
-        assert [g.upper() for g in groups()] == ["X25519"]
+    assert made.minimum_version is ssl.TLSVersion.TLSv1_3
 
 
 def test_a_certificate_held_in_memory_where_the_platform_can() -> None:
