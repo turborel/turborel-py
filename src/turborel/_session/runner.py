@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypeVar
 
 from turborel._errors import Error
-from turborel._session.ops import Send
+from turborel._session.ops import Send, refused
 
 if TYPE_CHECKING:
     from turborel._session.ops import Frame, Steps
@@ -50,6 +50,21 @@ def run(stream: Stream, session: Session, steps: Steps[_T]) -> _T:
                 sent = stream.read_frame(session.max_body)
         except Error as e:
             steps.close()
+            told = refusal(stream, session) if isinstance(step, Send) else None
             stream.close()
-            session.lose(e)
-            raise
+            session.lose(told or e)
+            raise (told or e) from e
+
+
+def refusal(stream: Stream, session: Session) -> Error | None:
+    """The Error the server sent before it closed, read once a write failed.
+
+    A server may refuse a connection before reading its Hello, with one
+    Error and no tail, then close (08004 past SERVER.MAX_CONNECTIONS):
+    the client whose write fails reads one frame and gives that Error
+    [PROTOCOL A refusal before Hello].
+    """
+    try:
+        return refused(stream.read_frame(session.max_body), session)
+    except Error:
+        return None

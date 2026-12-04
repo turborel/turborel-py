@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypeVar
 
 from turborel._errors import Error
-from turborel._session.ops import Send
+from turborel._session.ops import Send, refused
 
 if TYPE_CHECKING:
     from turborel._aio.streams import AsyncStream
@@ -49,6 +49,15 @@ async def run(stream: AsyncStream, session: Session, steps: Steps[_T]) -> _T:
                 sent = await stream.read_frame(session.max_body)
         except Error as e:
             steps.close()
+            told = await refusal(stream, session) if isinstance(step, Send) else None
             stream.close()
-            session.lose(e)
-            raise
+            session.lose(told or e)
+            raise (told or e) from e
+
+
+async def refusal(stream: AsyncStream, session: Session) -> Error | None:
+    """The Error the server sent before it closed, as `runner.refusal` reads it."""
+    try:
+        return refused(await stream.read_frame(session.max_body), session)
+    except Error:
+        return None

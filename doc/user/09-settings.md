@@ -95,7 +95,9 @@ connection; each address a name resolves to is tried in turn, each step
 within `connect_timeout`, 30 seconds by default. A server that cannot
 be reached, refuses the user or is not of the role asked is passed for
 the next. With none kept, the failure names each address and why, with
-SQLSTATE 08001, or 28000 if the last refused the user.
+SQLSTATE 08001, or 28000 if the last refused the user. A server whose
+database is held REFUSED refuses with 08T01, which is given at once,
+no next server tried, as it is not to be retried.
 
 `target=read-write` keeps only a server that takes changes, a server
 alone or its group's primary; `target=read-only` only a replica that

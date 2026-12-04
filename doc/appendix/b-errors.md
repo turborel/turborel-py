@@ -52,7 +52,11 @@ A login the server rejects while it reopens its database fails with
 SQLSTATE 08004, an `OperationalError`: the credentials were not
 refused, and connecting again, once the database is open, succeeds.
 With several servers ([Settings](../client/26-settings.md)) the next is
-tried, as after any failure.
+tried, as after any failure. A refusal of 08T01 is not to be
+retried: it is given as the server told it, and no next server is
+tried. A server may refuse before it reads the Hello, as past
+SERVER.MAX_CONNECTIONS, with one Error, 08004, and close; the driver,
+its Hello unwritten, reads that Error and gives it.
 
 ## Turborel's own SQLSTATEs
 
@@ -63,6 +67,8 @@ tried, as after any failure.
 | TBR01 | -920 | a replica had not applied the commit position of REPLICATION.READ_AFTER in time |
 | TBD01 | -910 | a debugger's request its target's state does not allow ([Debugging Routines](../client/31-debugging.md)) |
 | 01T01 | | a notice: Reset or ChangeUser rolled back the transaction that was active |
+| 01T03 | | a notice before Ready: the user's default role, granted no more, passed over |
+| 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
 
 ## Raised by the driver
 

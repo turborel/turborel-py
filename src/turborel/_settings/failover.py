@@ -51,6 +51,8 @@ INCREMENT: Final = 1_442_695_040_888_963_407
 DRAW_SHIFT: Final = 33
 """The high bits of its state taken for each draw, the low ones being weakest."""
 _U64: Final = (1 << 64) - 1
+NOT_TO_RETRY: Final = "08T01"
+"""SQLSTATE 08T01: a connection refused that is not to be retried."""
 INVALID_AUTHORIZATION: Final = "28000"
 """SQLSTATE 28000: credentials refused, or a channel binding that cannot be made."""
 ROLE_QUERY: Final = "SELECT ROLE FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'"
@@ -285,5 +287,9 @@ def connect(settings: Settings) -> Connection:
             try:
                 return _attempt(settings, host, target)
             except Error as e:
+                if e.sqlstate == NOT_TO_RETRY:
+                    # Refused while its database is held REFUSED: told whole,
+                    # never tried again, no next host tried.
+                    raise
                 tried.append((at, e))
     raise none_kept(tried)

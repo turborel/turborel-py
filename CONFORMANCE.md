@@ -57,10 +57,10 @@ The same in every driver; the status of each row is in its table.
 
 | Part | Rows |
 |---|---|
-| The protocol | 280 |
+| The protocol | 285 |
 | The client library | 105 |
 | Settings, pipelines and pools | 82 |
-| All but the standard API | 467 |
+| All but the standard API | 472 |
 
 ---
 
@@ -282,6 +282,9 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-OPEN-6 | Ready at login never compressed; compression begins after it | `[PROTOCOL Opening a connection]` | done |
 | P-OPEN-7 | A version other than 1 refused (SQLSTATE 08004) | `[PROTOCOL Opening a connection]` | done |
 | P-OPEN-8 | A user name not an identifier, or a mechanism not served, refused before any exchange (SQLSTATE 28000) | `[PROTOCOL Opening a connection]` | done |
+| P-OPEN-9 | Accepted, the session begins with the user's default role; one granted no more is passed over, told with `notices` by a Notice of 01T03, severity WARNING, before Ready | `[PROTOCOL Opening a connection]` | done |
+| P-OPEN-10 | A refusal before Hello, one Error with no tail (08004 past SERVER.MAX_CONNECTIONS): a client whose Hello cannot be written reads one frame, and reports it if it is an Error | `[PROTOCOL Opening a connection]` | done |
+| P-OPEN-11 | SQLSTATE 08T01, SQLCODE -919, not to be retried: given whole as the server told it, the same server never tried again on the driver's own, no next host tried; at login in place of Ready, or in reply to a session's next request | `[PROTOCOL Opening a connection]` | done |
 
 ### Mechanisms
 
@@ -586,6 +589,8 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 | P-ERRN-4 | SQLSTATE 01T01, Reset or ChangeUser rolled back the transaction, a Notice of severity NOTICE | `[PROTOCOL Errors and notices]` | done |
 | P-ERRN-5 | SQLSTATE TBR01, SQLCODE -920, a replica that had not applied REPLICATION.READ_AFTER's position in time | `[PROTOCOL Errors and notices]` | done |
 | P-ERRN-6 | A malformed message, a request not granted, a frame too long or a request out of turn fails the connection (SQLCODE -919, SQLSTATE 08006) | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-7 | SQLSTATE 01T03, SQLCODE 0, the user's default role passed over as the session began, a Notice of severity WARNING before Ready | `[PROTOCOL Errors and notices]` | done |
+| P-ERRN-8 | SQLSTATE 08T01, SQLCODE -919, the connection refused and not to be retried, while the database is held REFUSED, its message the operator's | `[PROTOCOL Errors and notices]` | done |
 
 ### Sample frames
 

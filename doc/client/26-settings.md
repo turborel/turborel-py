@@ -80,7 +80,9 @@ says; with none, the certificate `tls.certificate` names, presented
 with `tls.key`; else trust. It sends `application_name` as the
 connection attribute `application`, and asks every capability but
 compression. A server unreachable, refusing the user, or not of the
-role `target` asks is passed for the next; the first kept is given.
+role `target` asks is passed for the next; the first kept is given. A
+refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
+and no next server is tried.
 The connections one `Settings` makes share its `key_cache`.
 
 **Roles.** `role` gives a connection's server's `Role`, `READ_WRITE`,

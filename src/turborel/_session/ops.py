@@ -198,6 +198,14 @@ def terminated(session: Session, frame: Frame) -> None:
         raise connection_failure(msg)
 
 
+def refused(frame: Frame, session: Session) -> DriverError | None:
+    """The failure an Error frame holds, of a server that refused before Hello."""
+    compression = session.told.compress is not None
+    kind, body = unwrap(*frame, compression=compression, max_body=session.max_body)
+    reply = decode(kind, body)
+    return raised(reply.failure) if isinstance(reply, Error) else None
+
+
 def login(
     session: Session, user: str, mechanism: Mechanism, offer: Offer
 ) -> Steps[None]:
