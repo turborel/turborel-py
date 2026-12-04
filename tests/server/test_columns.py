@@ -90,26 +90,30 @@ def test_each_column_s_declared_type_is_told(conn: Connection, live: Live) -> No
 def test_a_parameter_cut_by_its_type_warns(conn: Connection) -> None:
     """Verifies: [CLIENT Running statements] a `?` cut to its column's type warns 01004.
 
-    In an INSERT, an UPDATE and a comparison, with ORDER BY or without,
-    each executed again from its kept plan; the value stored cut, the
-    completion's SQLSTATE 01004.
+    In an INSERT and an UPDATE, each executed again from its kept plan;
+    the value stored cut, the completion's SQLSTATE 01004. A `?` compared
+    with the column, with ORDER BY or without, is never cut: the longer
+    string matches no row, and nothing warns.
     """
     conn.query("CREATE TABLE CUT (K INTEGER, V VARCHAR(5))")
     insert = conn.prepare("INSERT INTO CUT VALUES (?, ?)")
+    warned: list[str | None] = []
     for k in (1, 2):
         conn.execute(insert, (k, "abcdefgh"))
-        assert conn.warning == "01004"
+        warned.append(conn.warning)
     update = conn.prepare("UPDATE CUT SET V = ? WHERE K = 2")
     conn.execute(update, ("uvwxyz",))
-    assert conn.warning == "01004"
+    warned.append(conn.warning)
+    assert warned == ["01004"] * 3
     for sql in (
         "SELECT K FROM CUT WHERE V = ?",
         "SELECT K FROM CUT WHERE V = ? ORDER BY K",
     ):
         select = conn.prepare(sql)
         for _ in range(2):
-            assert rows_of(conn.execute(select, ("abcdefgh",))) == [(1,)]
-            assert conn.warning == "01004"
+            found = rows_of(conn.execute(select, ("abcdefgh",)))
+            assert (found, conn.warning) == ([], None)
+            assert rows_of(conn.execute(select, ("abcde",))) == [(1,)]
     assert rows_of(conn.query("SELECT V FROM CUT ORDER BY K")) == [
         ("abcde",),
         ("uvwxy",),
