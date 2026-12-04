@@ -33,7 +33,14 @@ from turborel._errors import (
 from turborel._session.capabilities import APPLICATION, Offer
 from turborel._settings.options import invalid
 from turborel._settings.values import LoadBalance, TargetRole, TlsMode
-from turborel._tls.contexts import channel, present, roots, secure
+from turborel._tls.contexts import (
+    channel,
+    present,
+    present_held,
+    roots,
+    secure,
+    tuned,
+)
 from turborel._transport.stream import Stream
 from turborel._transport.target import Local, Tcp, Tls, open_target, tcp_to
 from turborel._transport.timeouts import Timeouts, io_failed
@@ -146,10 +153,12 @@ def context(mode: TlsMode, tls: TlsFiles) -> ssl.SSLContext | None:
         made.check_hostname = mode is TlsMode.VERIFY_FULL
     else:
         made = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        made.minimum_version = ssl.TLSVersion.TLSv1_2
         made.check_hostname = False
         made.verify_mode = ssl.CERT_NONE
-    if tls.certificate is not None:
+    tuned(made, tls.least_version, tls.key_exchange)
+    if tls.held_chain is not None and tls.held_key is not None:
+        present_held(made, tls.held_chain, tls.held_key)
+    elif tls.certificate is not None:
         if tls.key is None:
             msg = "a client certificate is presented with its key, and none is named"
             raise connection_failure(msg)
@@ -228,7 +237,7 @@ def _attempt(settings: Settings, host: Host, target: Target) -> Connection:
     except Error:
         stream.close()
         raise
-    offer = Offer()
+    offer = Offer(database=settings.database, role=settings.role)
     if settings.application_name is not None:
         offer = offer.attribute(APPLICATION, settings.application_name)
     connection = logged_in(

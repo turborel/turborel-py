@@ -27,8 +27,15 @@ layers are laid; the pool's settings come after.
 | `tls_certificate` | | a PEM file of the client's certificate chain, presented | none |
 | `tls_key` | | a PEM file of its private key | none |
 | `server_name` | | the name the server's certificate is checked against | the host's |
+| `tls_least_version` | | `1.2` or `1.3`, the least version of TLS taken | `1.3` |
+| `tls_key_exchange` | | the key exchange groups offered, by commas, in order, of `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, `MLKEM1024`, `X25519`, `SECP256R1`, `SECP384R1` | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
+| `database` | TURBOREL_DATABASE | the database, of those the server serves, an identifier; also a URI's path *(extension)* | none: the server's default |
+| `role` | TURBOREL_ROLE | the role the session sets as it signs in, as SET ROLE of it would *(extension)* | none: the user's default role |
 
 A section of a service file cannot set `service` or `service_file`.
+The groups are offered where the platform's TLS has them: Python's
+`ssl` sets them from Python 3.15; before it, OpenSSL's own are offered,
+which from OpenSSL 3.5 begin with X25519MLKEM768.
 
 ## A pool's settings
 

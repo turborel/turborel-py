@@ -89,6 +89,10 @@ class Offer:
     attributes: Sequence[tuple[str, str]] = ()
     compress_from: int = DEFAULT_THRESHOLD
     """The shortest frame, header included, sent compressed once granted."""
+    database: str | None = None
+    """The database to open, of those the server serves; None, its default."""
+    role: str | None = None
+    """The role the session sets as it signs in; None, the user's default."""
 
     @classmethod
     def none(cls) -> Offer:

@@ -32,7 +32,7 @@ from turborel._codec.replies import (
 )
 from turborel._errors import Error as DriverError
 from turborel._errors import OperationalError, connection_failure
-from turborel._session.capabilities import CHANGE_USER, PING, RESET
+from turborel._session.capabilities import CHANGE_USER, PING, RESET, ROLE
 from turborel._session.raising import raised
 
 if TYPE_CHECKING:
@@ -216,7 +216,13 @@ def login(
             loses the connection.
     """
     hello = requests.Hello(
-        user, mechanism.name, mechanism.initial(), offer.capabilities, offer.attributes
+        user,
+        mechanism.name,
+        mechanism.initial(),
+        offer.capabilities,
+        offer.attributes,
+        database=offer.database,
+        role=offer.role,
     )
     yield Send(hello.encode())
     while True:
@@ -261,14 +267,19 @@ def reset(session: Session) -> Steps[None]:
         raise session.lose_by("the server sent no Complete")
 
 
-def change_user(session: Session, user: str, mechanism: Mechanism) -> Steps[None]:
+def change_user(
+    session: Session, user: str, mechanism: Mechanism, role: str | None = None
+) -> Steps[None]:
     """The connection authenticated again, as `user` [PROTOCOL ChangeUser 'U'].
 
     Accepted, the session is renewed as Reset renews it, under the new
-    user and cancel key; refused, the connection fails.
+    user and cancel key, with `role` set if given, which needs `role`;
+    refused, the connection fails.
     """
     session.needs(CHANGE_USER)
-    sent = requests.ChangeUser(user, mechanism.name, mechanism.initial())
+    if role is not None:
+        session.needs(ROLE)
+    sent = requests.ChangeUser(user, mechanism.name, mechanism.initial(), role=role)
     yield Send(sent.encode())
     while True:
         reply = yield from receive(session)

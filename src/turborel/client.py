@@ -101,7 +101,7 @@ from turborel._settings.values import LoadBalance, TargetRole, TlsMode
 from turborel._statements.prepared import Batch, Statement
 from turborel._statements.queries import Outcome, Ran, Rowset, Sink
 from turborel._tls.contexts import channel as tls_channel
-from turborel._tls.contexts import presenting, roots, trusting
+from turborel._tls.contexts import presenting, presenting_held, roots, trusting
 from turborel._transport.target import (
     DEFAULT_PIPE,
     DEFAULT_PORT,
@@ -227,6 +227,7 @@ __all__ = [
     "import_rows",
     "in_the_clear",
     "presenting",
+    "presenting_held",
     "read_native",
     "role",
     "roots",

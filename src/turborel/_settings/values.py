@@ -1,17 +1,20 @@
 """The settings that are one of a few words [CLIENT Where settings come from].
 
-How TLS is used, whether SCRAM binds its channel, what a server must be
-to be taken, and whether servers are tried in order; each written in
-lower case, as a setting, the environment and a URI give it.
+How TLS is used, its least version and key exchange groups, whether
+SCRAM binds its channel, what a server must be to be taken, and whether
+servers are tried in order; as a setting, the environment and a URI
+give each.
 """
 
 from __future__ import annotations
 
+import ssl
 from enum import Enum
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Final, TypeVar
 
 from turborel._auth.mechanisms import ChannelBinding
 from turborel._settings.options import invalid
+from turborel._tls.contexts import GROUPS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -101,3 +104,26 @@ def load_balance(key: str, text: str) -> LoadBalance:
 def boolean(key: str, text: str) -> bool:
     """The yes or no `text` is, `true` or `false`, the value of `key`."""
     return word(key, text, _BOOLEANS)
+
+
+def tls_version(key: str, text: str) -> ssl.TLSVersion:
+    """The least version of TLS `text` names, `1.2` or `1.3`, the value of `key`."""
+    return word(key, text, _VERSIONS)
+
+
+def key_exchange(key: str, text: str) -> tuple[str, ...]:
+    """The key exchange groups `text` lists by commas, in order, the value of `key`.
+
+    Raises:
+        OperationalError: SQLSTATE 08001, of a list empty or of a group not
+            one of those a connection may offer.
+    """
+    groups = tuple(g.strip().upper() for g in text.split(","))
+    wrong = [g for g in groups if g not in GROUPS]
+    if not text.strip() or wrong:
+        msg = f"{key} is {text}, groups of {', '.join(GROUPS)} by commas"
+        raise invalid(msg)
+    return groups
+
+
+_VERSIONS: Final = (("1.2", ssl.TLSVersion.TLSv1_2), ("1.3", ssl.TLSVersion.TLSv1_3))

@@ -10,7 +10,8 @@ is looked up in the password file.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+import ssl
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, TypeVar
 
@@ -21,17 +22,21 @@ from turborel._settings.options import (
     APPLICATION_NAME,
     CHANNEL_BINDING,
     CONNECT_TIMEOUT,
+    DATABASE,
     HOST,
     LOAD_BALANCE,
     PASSFILE,
     PASSWORD,
     PORT,
+    ROLE,
     SERVER_NAME,
     SERVICE,
     SERVICE_FILE,
     TARGET,
     TLS_CERTIFICATE,
     TLS_KEY,
+    TLS_KEY_EXCHANGE,
+    TLS_LEAST_VERSION,
     TLS_MODE,
     TLS_ROOTS,
     TLS_SYSTEM_ROOTS,
@@ -41,6 +46,7 @@ from turborel._settings.options import (
 )
 from turborel._settings.uri import from_uri
 from turborel._settings.values import LoadBalance, TargetRole, TlsMode
+from turborel._tls.contexts import KEY_EXCHANGE
 from turborel._transport.target import DEFAULT_PORT, Local, Tcp
 from turborel._transport.timeouts import CONNECT_WITHIN
 
@@ -78,6 +84,14 @@ class TlsFiles:
     """A PEM file of its private key."""
     server_name: str | None = None
     """The name the server's certificate is checked against, if not the host's."""
+    least_version: ssl.TLSVersion = ssl.TLSVersion.TLSv1_3
+    """The least version of TLS taken: 1.3 alone by default, or 1.2 too."""
+    key_exchange: tuple[str, ...] = KEY_EXCHANGE
+    """The key exchange groups offered, in order."""
+    held_chain: bytes | None = field(default=None, repr=False)
+    """A client certificate chain held in memory, PEM, in place of `certificate`."""
+    held_key: bytes | None = field(default=None, repr=False)
+    """Its private key, held in memory."""
 
 
 def _port(key: str, text: str) -> int:
@@ -162,6 +176,10 @@ class Settings:
     target: TargetRole = TargetRole.ANY
     load_balance: LoadBalance = LoadBalance.DISABLE
     tls: TlsFiles = field(default_factory=TlsFiles)
+    database: str | None = None
+    """The database to open, of those the server serves; None, its default."""
+    role: str | None = None
+    """The role the session sets as it signs in; None, the user's default."""
     key_cache: KeyCache = field(default_factory=KeyCache, repr=False, compare=False)
     """The SCRAM keys of its connections, so a reconnection skips their derivation."""
 
@@ -226,6 +244,8 @@ class Settings:
             load_balance=_read(
                 options, LOAD_BALANCE, values.load_balance, LoadBalance.DISABLE
             ),
+            database=options.get(DATABASE) or None,
+            role=options.get(ROLE) or None,
             tls=TlsFiles(
                 roots=options.get(TLS_ROOTS),
                 system_roots=_read(
@@ -234,8 +254,26 @@ class Settings:
                 certificate=options.get(TLS_CERTIFICATE),
                 key=options.get(TLS_KEY),
                 server_name=options.get(SERVER_NAME),
+                least_version=_read(
+                    options,
+                    TLS_LEAST_VERSION,
+                    values.tls_version,
+                    ssl.TLSVersion.TLSv1_3,
+                ),
+                key_exchange=_read(
+                    options, TLS_KEY_EXCHANGE, values.key_exchange, KEY_EXCHANGE
+                ),
             ),
         )
+
+    def holding(self, chain: bytes, key: bytes) -> Settings:
+        """These settings, presenting `chain` and `key`, PEM held in memory.
+
+        In place of the files `tls_certificate` and `tls_key` name, for
+        the connections made after; never written to a file.
+        """
+        held = replace(self.tls, held_chain=chain, held_key=key)
+        return replace(self, tls=held)
 
     def password_for(self, host: Host) -> str | None:
         """The password to prove at `host`: the settings', else the password file's."""

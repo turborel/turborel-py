@@ -35,13 +35,14 @@ layer over another, each setting taken from the upper where it has it.
 `variable`, an empty one giving nothing. `from_uri` reads a URI:
 
 ```text
-turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/][?<key>=<value>[&<key>=<value>]...]
+turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/[<database>]][?<key>=<value>[&<key>=<value>]...]
 ```
 
 its user, password, hosts and values percent-encoded, an IPv6 address
-in brackets, a path a Unix socket, or on Windows a named pipe. A URI of
-another scheme, a path, a key no setting has or a pair without `=` is
-refused.
+in brackets, a host's path a Unix socket, or on Windows a named pipe.
+Its path names the database, as the setting `database` does; empty or
+`/` alone, none. A URI of another scheme, a path of two segments, a key
+no setting has or a pair without `=` is refused.
 
 **Settings.** `resolve_in` lays the program's options over the section
 of the service file the setting `service` names, `service_file` or
@@ -50,8 +51,13 @@ and reads them into a `Settings`: `hosts`, each a `Tcp` or `Local`
 target; `user`; `password`; `tls_mode`; `channel_binding`;
 `application_name`; `connect_timeout`, in seconds, None for no limit;
 `passfile`, `~/.turborel_pass` by default; `target`; `load_balance`;
-`tls`, a `TlsFiles` of `roots`, `system_roots`, `certificate`, `key`
-and `server_name`; and `key_cache`. `resolve` reads the process's
+`database`; `role`; `tls`, a `TlsFiles` of `roots`, `system_roots`,
+`certificate`, `key`, `server_name`, `least_version`, `key_exchange`,
+and `held_chain` and `held_key`; and `key_cache`. `holding(chain, key)`
+gives the settings with a client certificate chain and key held in
+memory, PEM, presented in place of the files for the connections made
+after, never written to a file: on Linux, by an anonymous file of
+memory; elsewhere refused, SQLSTATE 08006. `resolve` reads the process's
 environment; `from_uri` resolves a URI. Its `repr` never shows the
 password. `password_for` gives the settings' password, else the
 password file's for a host, its port, 7422 for a local socket, and the

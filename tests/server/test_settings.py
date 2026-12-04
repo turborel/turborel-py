@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -23,8 +25,6 @@ from turborel.client import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from live import Live
 
     from turborel.client import Connection
@@ -216,3 +216,28 @@ def test_a_client_certificate_named_by_settings(live: Live) -> None:
         OperationalError, match="presented with its key, and none is named"
     ):
         settings(base).connect()
+
+
+def test_tls_of_its_version_groups_and_a_certificate_held(live: Live) -> None:
+    """Verifies: [CLIENT Versions and key exchange] TLS 1.3, the groups named.
+
+    A connection of `tls_key_exchange` X25519 alone kept; [CLIENT A
+    certificate held in memory] the client's chain and key held in
+    memory, presented in place of the files, where the platform has an
+    anonymous file of memory, refused clearly where it has none.
+    """
+    roots = quote(live.ca, safe="")
+    kept = settings(
+        at(live, f"tls_mode=verify-ca&tls_roots={roots}&tls_key_exchange=X25519")
+    ).connect()
+    ended(kept)
+    chain = Path(live.client_certificate).read_bytes()
+    key = Path(live.client_key).read_bytes()
+    held = settings(at(live, "tls_mode=require", password=False)).holding(chain, key)
+    if hasattr(os, "memfd_create"):
+        proved = held.connect()
+        assert proved.authorization == "ANN"
+        ended(proved)
+    else:
+        with pytest.raises(OperationalError, match="Linux alone"):
+            held.connect()

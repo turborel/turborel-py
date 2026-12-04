@@ -156,14 +156,20 @@ class Core:
         """
         self._run(ops.reset(self._session))
 
-    def change_user(self, user: str, mechanism: Mechanism) -> None:
+    def change_user(
+        self, user: str, mechanism: Mechanism, role: str | None = None
+    ) -> None:
         """Authenticate the connection again as `user`, whose new session it is.
 
+        The new session begins with the new user's default role, or with
+        `role`, which needs `role` granted; a Reset after sets it again.
+
         Raises:
-            Error: If `change-user` was not granted, or the login fails,
+            Error: If `change-user` (or `role`) was not granted, or the login
+                fails, a role not granted among its causes (SQLSTATE 0P000),
                 which fails the connection.
         """
-        steps = ops.change_user(self._session, user, mechanism)
+        steps = ops.change_user(self._session, user, mechanism, role)
         self._run(steps)
 
     @property

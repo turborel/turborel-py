@@ -33,6 +33,10 @@ TLS_SYSTEM_ROOTS: Final = "tls_system_roots"
 TLS_CERTIFICATE: Final = "tls_certificate"
 TLS_KEY: Final = "tls_key"
 SERVER_NAME: Final = "server_name"
+TLS_LEAST_VERSION: Final = "tls_least_version"
+TLS_KEY_EXCHANGE: Final = "tls_key_exchange"
+DATABASE: Final = "database"
+ROLE: Final = "role"
 
 KEYS: Final = (
     HOST,
@@ -53,6 +57,10 @@ KEYS: Final = (
     TLS_CERTIFICATE,
     TLS_KEY,
     SERVER_NAME,
+    TLS_LEAST_VERSION,
+    TLS_KEY_EXCHANGE,
+    DATABASE,
+    ROLE,
 )
 """Every setting's name, as the program, a URI's query and a service file write them."""
 
@@ -67,6 +75,8 @@ ENVIRONMENT: Final = (
     ("TURBOREL_SERVICE", SERVICE),
     ("TURBOREL_SERVICE_FILE", SERVICE_FILE),
     ("TURBOREL_PASSFILE", PASSFILE),
+    ("TURBOREL_DATABASE", DATABASE),
+    ("TURBOREL_ROLE", ROLE),
 )
 """The environment's variables, each with the setting it gives."""
 

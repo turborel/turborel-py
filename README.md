@@ -22,8 +22,10 @@ version 1, which it speaks itself, in pure Python on the standard library, with 
 
 Its standard interface is DB-API 2.0 (PEP 249), with `?` parameters, and an asyncio interface beside it, `turborel.aio`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
-turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
-SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
+turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
+1.3 with its post-quantum key exchange where the platform has it,
+SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, a database and a role named at
+login, prepared statements and cursors,
 procedures called with each parameter's mode, the routine debugger,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines

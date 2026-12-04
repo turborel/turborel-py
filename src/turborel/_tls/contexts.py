@@ -2,18 +2,25 @@
 
 As turborel-client's `tls.rs`: a client's TLS trusts the authorities of
 the files it is given alone, unless the platform's are asked for; it
-offers TLS 1.2 and 1.3, and checks the server's certificate and name. A
-client presenting a certificate, to log in by `certificate`, names a PEM
-file of its chain and one of its key. The platform's authorities are
+offers TLS 1.3 alone unless told 1.2 too, the key exchange groups in
+the order asked, and checks the server's certificate and name. A client
+presenting a certificate, to log in by `certificate`, names a PEM file
+of its chain and one of its key, or holds both in memory.
+
+Python's `ssl` sets the groups offered from Python 3.15 (`set_groups`),
+where OpenSSL has them; before it, OpenSSL's own groups are offered,
+which from OpenSSL 3.5 begin with X25519MLKEM768 [CLIENT Versions and
+key exchange]. The platform's authorities are
 those `ssl` loads by default: the platform's store, or the files
 SSL_CERT_FILE and SSL_CERT_DIR name, where either is set.
 """
 
 from __future__ import annotations
 
+import os
 import ssl
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from turborel._auth.mechanisms import TlsChannel
 from turborel._errors import OperationalError, connection_failure
@@ -26,11 +33,58 @@ def _unreadable(path: str, e: OSError | ssl.SSLError) -> OperationalError:
     return connection_failure(f"cannot read {path}: {e}")
 
 
-def _context() -> ssl.SSLContext:
-    """A client context of TLS 1.2 and later, checking certificates and names."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
+GROUPS: Final = (
+    "X25519MLKEM768",
+    "SECP256R1MLKEM768",
+    "MLKEM768",
+    "MLKEM1024",
+    "X25519",
+    "SECP256R1",
+    "SECP384R1",
+)
+"""The key exchange groups a connection may offer, as settings name them."""
+
+KEY_EXCHANGE: Final = ("X25519MLKEM768", "X25519", "SECP256R1", "SECP384R1")
+"""The groups offered by default, in order: a hybrid of ML-KEM first."""
+
+_OPENSSL_GROUPS: Final = {
+    "X25519MLKEM768": "X25519MLKEM768",
+    "SECP256R1MLKEM768": "SecP256r1MLKEM768",
+    "MLKEM768": "MLKEM768",
+    "MLKEM1024": "MLKEM1024",
+    "X25519": "X25519",
+    "SECP256R1": "P-256",
+    "SECP384R1": "P-384",
+}
+
+
+def tuned(
+    context: ssl.SSLContext,
+    least: ssl.TLSVersion = ssl.TLSVersion.TLSv1_3,
+    groups: tuple[str, ...] = KEY_EXCHANGE,
+) -> ssl.SSLContext:
+    """`context`, taking TLS `least` and later, offering `groups` in order.
+
+    Each group is offered where OpenSSL has it, with Python 3.15's
+    `set_groups`; before it, OpenSSL's own are.
+
+    Raises:
+        OperationalError: SQLSTATE 08006, if OpenSSL has none of `groups`.
+    """
+    context.minimum_version = least
+    set_groups = getattr(context, "set_groups", None)
+    if set_groups is not None:
+        try:
+            set_groups(":".join("?" + _OPENSSL_GROUPS[g] for g in groups))
+        except ssl.SSLError as e:
+            msg = f"OpenSSL has none of the key exchange groups {','.join(groups)}: {e}"
+            raise connection_failure(msg) from e
     return context
+
+
+def _context() -> ssl.SSLContext:
+    """A client context of TLS 1.3, checking certificates and names."""
+    return tuned(ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
 
 
 def _trust_file(context: ssl.SSLContext, path: str) -> None:
@@ -89,6 +143,55 @@ def present(context: ssl.SSLContext, chain: str, key: str) -> None:
         context.load_cert_chain(chain, key)
     except (OSError, ssl.SSLError) as e:
         raise connection_failure(f"cannot present {chain}: {e}") from e
+
+
+def presenting_held(file: str, chain: bytes, key: bytes) -> ssl.SSLContext:
+    """A context trusting `file`'s authorities, presenting a certificate held in memory.
+
+    Args:
+        file: The PEM file of the authorities trusted.
+        chain: The client's certificate chain, PEM.
+        key: Its private key, PEM.
+
+    Raises:
+        OperationalError: SQLSTATE 08006, if the file cannot be read, or the
+            platform cannot present a certificate held in memory.
+    """
+    context = trusting(file)
+    present_held(context, chain, key)
+    return context
+
+
+def present_held(context: ssl.SSLContext, chain: bytes, key: bytes) -> None:
+    """Make `context` present `chain` and `key`, PEM held in memory, written nowhere.
+
+    `ssl` loads a certificate from a file alone, so each is put in an
+    anonymous file of memory, Linux's `memfd_create`, read and closed; a
+    platform without one refuses.
+
+    Raises:
+        OperationalError: SQLSTATE 08006, on a platform with no anonymous
+            file of memory, or of PEM that cannot be read.
+    """
+    memfd_create = getattr(os, "memfd_create", None)
+    if memfd_create is None:
+        msg = (
+            "a certificate held in memory is presented on Linux alone, where"
+            " an anonymous file of memory holds it: name its files instead"
+        )
+        raise connection_failure(msg)
+    cloexec = getattr(os, "MFD_CLOEXEC", 0)
+    held = [memfd_create("turborel-tls", cloexec) for _ in range(2)]
+    try:
+        for fd, pem in zip(held, (chain, key), strict=True):
+            os.write(fd, pem)
+        context.load_cert_chain(f"/proc/self/fd/{held[0]}", f"/proc/self/fd/{held[1]}")
+    except (OSError, ssl.SSLError) as e:
+        msg = f"cannot present the certificate held in memory: {e}"
+        raise connection_failure(msg) from e
+    finally:
+        for fd in held:
+            os.close(fd)
 
 
 @dataclass(frozen=True, slots=True)

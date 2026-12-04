@@ -64,13 +64,37 @@ def test_a_uri_gives_its_user_hosts_and_settings() -> None:
     assert "p@ss" not in f"{options!r} {settings!r}"
     bare = Settings.resolve_in(Options.from_uri("turborel://ann@/"), environment({}))
     assert bare.hosts == (Tcp(DEFAULT_HOST, DEFAULT_PORT),)
+    assert (bare.database, bare.role) == (None, None)
+
+
+def test_the_uri_s_path_names_the_database() -> None:
+    """Verifies: [CLIENT The connection URI] its path names the database.
+
+    Percent-encoded, as the setting `database` does; empty or `/` alone
+    names none. [CLIENT Where settings come from] `database` and `role`,
+    and TURBOREL_DATABASE and TURBOREL_ROLE beneath them.
+    """
+    named = Settings.resolve_in(
+        Options.from_uri("turborel://ann@h/%22Hr%22"), environment({})
+    )
+    assert named.database == '"Hr"'
+    told = Settings.resolve_in(
+        Options.from_uri("turborel://ann@h/sales?role=clerk"),
+        environment({"TURBOREL_DATABASE": "other", "TURBOREL_ROLE": "boss"}),
+    )
+    assert (told.database, told.role) == ("sales", "clerk")
+    beneath = Settings.resolve_in(
+        Options.from_uri("turborel://ann@h"),
+        environment({"TURBOREL_DATABASE": "other", "TURBOREL_ROLE": "boss"}),
+    )
+    assert (beneath.database, beneath.role) == ("other", "boss")
 
 
 @pytest.mark.parametrize(
     "uri",
     [
         "other://a@b",
-        "turborel://a@b/db",
+        "turborel://a@b/db/two",
         "turborel://a@b/?colour=red",
         "turborel://a@b/?tls_mode",
         "turborel://a%4@b",
@@ -78,7 +102,9 @@ def test_a_uri_gives_its_user_hosts_and_settings() -> None:
     ],
 )
 def test_a_malformed_uri_is_refused(uri: str) -> None:
-    """Verifies: [CLIENT The connection URI] another scheme, a path, an unknown setting.
+    """Verifies: [CLIENT The connection URI] another scheme, a path of two segments.
+
+    An unknown setting too.
 
     Or a pair without `=`, or bad percent-encoding, refused (08001).
     """

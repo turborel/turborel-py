@@ -143,3 +143,29 @@ def test_what_the_debugger_is_refused() -> None:
         with pytest.raises(OperationalError, match="without limit"):
             conn.debug_wait(0.1)
         assert not conn.is_lost
+
+
+def test_a_routine_s_text_and_a_pause_s_number() -> None:
+    """Verifies: [PROTOCOL Debug 'V'] Text answered by Debugged text; a stack's pause.
+
+    Text sent as sub-kind 9 of the routine's kind, schema and name; the
+    pause of Stack read with its number and a failed condition's error.
+    """
+    told = text("ANN") + text("P_1") + text("CREATE PROCEDURE P ()\nBEGIN\nEND")
+    pause = u64(4) + b"\x00" + u32(2) + b"\x01" + text("22012 divided by zero") + u32(0)
+    with Peer() as peer:
+        conn = granted(peer, "debugger")
+        peer.reply(frame("V", b"\x04" + told), frame("V", b"\x03\x01" + pause))
+        routine = conn.debug_text("P", schema="ANN", kind=RoutineKind.FUNCTION)
+        assert (routine.specific_name, routine.text.splitlines()[0]) == (
+            "P_1",
+            "CREATE PROCEDURE P ()",
+        )
+        stacked = conn.debug_stack()
+        assert stacked is not None
+        assert (stacked.number, stacked.breakpoint, stacked.failed) == (
+            4,
+            2,
+            "22012 divided by zero",
+        )
+        assert peer.received() == (ord("V"), b"\x09\x01" + text("ANN") + text("P"))

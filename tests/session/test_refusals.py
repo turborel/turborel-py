@@ -71,3 +71,17 @@ def test_a_refusal_not_to_be_retried_ends_failover(
     with pytest.raises(OperationalError):
         failover.connect(second)
     assert tried == ["7002", "7001"]
+
+
+def test_a_role_for_change_user_needs_role_granted() -> None:
+    """Verifies: [PROTOCOL ChangeUser 'U'] tag 22 sent only with `role` granted.
+
+    Refused before anything is sent, SQLSTATE 08006, the connection kept.
+    """
+    with Peer() as peer:
+        peer.reply(ready(capabilities=("change-user",)))
+        conn = Connection.open(peer.client, "ANN", Trust())
+        with pytest.raises(OperationalError) as refused:
+            conn.change_user("BOB", Trust(), role="CLERK")
+        assert refused.value.sqlstate == "08006"
+        assert not conn.is_lost

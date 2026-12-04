@@ -21,8 +21,9 @@ Tcp(host, port=7422) | Local(path) | Tls(host, context, port=7422, server_name=N
 Trust() | Password(password) | Certificate()
 Scram(password, *, in_the_clear=False, channel_binding=ChannelBinding.PREFER, cache=None)
 Timeouts(connect=30.0, read=None)
-Offer(capabilities=..., attributes=(), compress_from=1024)
+Offer(capabilities=..., attributes=(), compress_from=1024, database=None, role=None)
 trusting(file) | roots(file=None, *, platform=False) | presenting(file, chain, key)
+presenting_held(file, chain_pem, key_pem)
 KeyCache()
 ```
 
@@ -55,8 +56,15 @@ an exchange not bound.
 **TLS.** `trusting(file)` trusts the authorities of a PEM file alone;
 `roots(file, platform=True)` the platform's too, or alone with no file,
 read from SSL_CERT_FILE and SSL_CERT_DIR where either is set;
-`presenting(file, chain, key)` presents a certificate chain and its key.
-Each offers TLS 1.2 and 1.3 and checks the server's certificate and name.
+`presenting(file, chain, key)` presents a certificate chain and its key;
+`presenting_held(file, chain_pem, key_pem)` presents them held in
+memory, never written to a file, on Linux alone, by an anonymous file
+of memory, and elsewhere is refused, SQLSTATE 08006. Each offers TLS
+1.3 alone, and the key exchange groups X25519MLKEM768, X25519,
+SECP256R1 and SECP384R1, in that order, where Python's `ssl` sets
+groups (from Python 3.15) and OpenSSL has them; before 3.15 OpenSSL's
+own are offered. Each checks the server's certificate and name. A
+context's `minimum_version` set to 1.2 takes TLS 1.2 too.
 
 **The SCRAM key cache.** A `KeyCache` given to `Scram` keeps the keys a
 password derived by PBKDF2, so a later login of the same salt and
@@ -74,7 +82,12 @@ connection. A named pipe is bounded only as it is opened.
 **What a connection asks for.** By default every capability but
 compression. `Offer.none()` asks for none, `compressed()` adds
 compression, and `attribute(name, value)` a connection attribute, which
-the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES.
+the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. Its
+`database` names the database to open, of those the server serves,
+one it does not serve refused before the user is proved (08004); its
+`role` the role the session sets as it signs in, as SET ROLE would, a
+role not granted refusing the login (0P000). A Reset sets that role
+again.
 
 **The connection.**
 
@@ -92,7 +105,7 @@ the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES.
 | `canceller()` | what cancels its statements from another thread |
 | `ping()` | whether the server and the connection are alive |
 | `reset()` | the session as it was at login, its user kept |
-| `change_user(user, mechanism)` | the connection authenticated again as `user` |
+| `change_user(user, mechanism, role=None)` | the connection authenticated again as `user`, its session of the new user's default role, or of `role`, which needs `role` granted |
 | `query(sql)` and the rest | statements, prepared statements and cursors ([Statements and Cursors](22-statements.md)) |
 | `terminate()` | the session ended, its transaction as SESSION.COMMIT_AT_END says; a notice or status before a failing commit's failure read past, that failure raised; waiting for the close at most the read timeout, else 60 seconds, or over a stream given to `open` as its maker set it |
 | `close()` | the connection closed, a copy under way abandoned and an active transaction rolled back first, then the session ended by Terminate, so closing never commits, whatever SESSION.COMMIT_AT_END says; a rollback that fails, as on a connection already broken, is let go and no Terminate sent |
@@ -109,6 +122,10 @@ connection of its own and waits for the server to close it.
 | A wrong user or password, or SCRAM's proof refused either way | -919, 28000 |
 | A server that cannot be reached, a TLS handshake that fails, a wait that runs out, a reply malformed or too long | -919, 08006 |
 | A method needing a capability the server did not grant, before it sends anything | -919, 08006 |
+| A database the server does not serve, or a server refusing before it reads the Hello, as past SERVER.MAX_CONNECTIONS | -919, 08004 |
+| A role not granted, at login, Reset or ChangeUser, the connection closed | the server's, 0P000 |
+| A connection refused while its database is held REFUSED, not to be retried | -919, 08T01 |
+| A certificate held in memory, where the platform has no anonymous file of memory | -919, 08006 |
 | A statement cancelled | -920, TB920 |
 
 A failure of class 08 but 08003, or of class 28 at login, loses the
