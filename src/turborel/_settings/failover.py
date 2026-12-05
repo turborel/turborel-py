@@ -297,15 +297,17 @@ def connect(settings: Settings) -> Connection:
     Raises:
         Error: As `Settings.connect` raises.
     """
-    began = time.monotonic()
+    # The finest clock: a round of a millisecond measured as none, as
+    # Windows' monotonic clock would, would leave every wait at none.
+    began = time.perf_counter()
     wait = 0.0
     while True:
-        start = time.monotonic()
+        start = time.perf_counter()
         kept = _round(settings)
         if not isinstance(kept, list):
             return kept
-        wait = pause(wait, time.monotonic() - start)
-        if not again(kept, time.monotonic() - began, wait, settings.connect_timeout):
+        wait = pause(wait, time.perf_counter() - start)
+        if not again(kept, time.perf_counter() - began, wait, settings.connect_timeout):
             raise none_kept(kept)
         time.sleep(wait)
 

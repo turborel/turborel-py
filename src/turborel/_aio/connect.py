@@ -193,15 +193,15 @@ async def connect(settings: Settings) -> AsyncClient:
     Raises:
         Error: As `Settings.connect` raises.
     """
-    began = time.monotonic()
+    began = time.perf_counter()
     wait = 0.0
     while True:
-        start = time.monotonic()
+        start = time.perf_counter()
         kept = await _round(settings)
         if not isinstance(kept, list):
             return kept
-        wait = failover.pause(wait, time.monotonic() - start)
-        spent = time.monotonic() - began
+        wait = failover.pause(wait, time.perf_counter() - start)
+        spent = time.perf_counter() - began
         if not failover.again(kept, spent, wait, settings.connect_timeout):
             raise failover.none_kept(kept)
         await asyncio.sleep(wait)
