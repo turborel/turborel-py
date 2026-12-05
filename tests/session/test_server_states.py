@@ -162,3 +162,49 @@ def test_a_failure_that_keeps_the_connection_is_given_whole(
             client.close()
 
     asyncio.run(main())
+
+
+def test_a_backup_s_refusal_of_a_write_keeps_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verifies: [PROTOCOL Errors and notices] a server gone by SQLSTATE alone.
+
+    A backup refusing a write answers 25000 with SQLCODE -917, the code of
+    TBS01 and TBR04 too: the connection is kept, blocking and for
+    asyncio, and its next request is the program's own. Connecting, a
+    host refusing so is passed for the next as any failure is, and tried
+    again on the next connection, never left as gone.
+    """
+    refusal = error(-917, "25000", "a backup takes no change", active=True)
+    with Peer() as peer:
+        conn = opened(peer)
+        peer.reply(refusal, complete())
+        with pytest.raises(InternalError) as refused:
+            conn.query("INSERT INTO T VALUES (1)")
+        assert (refused.value.sqlstate, refused.value.sqlcode) == ("25000", -917)
+        assert not conn.is_lost
+        conn.query("VALUES 1")
+        assert [peer.received()[0] for _ in range(2)] == [QUERY, QUERY]
+
+    async def main() -> None:
+        with Peer() as peer:
+            client = await opened_async(peer)
+            peer.reply(refusal)
+            with pytest.raises(InternalError):
+                await client.query("INSERT INTO T VALUES (1)")
+            assert not client.is_lost
+            client.close()
+
+    asyncio.run(main())
+    tried: list[int] = []
+
+    def attempt(_: Settings, __: object, target: object) -> str:
+        tried.append(getattr(target, "port", 0))
+        raise InternalError("a backup", sqlcode=-917, sqlstate="25000")
+
+    monkeypatch.setattr(failover, "_attempt", attempt)
+    settings = Settings.from_uri("turborel://ANN@127.0.0.1:7001/?tls_mode=disable")
+    for _ in range(2):
+        with pytest.raises(InternalError):
+            failover.connect(settings)
+    assert tried == [7001, 7001]
