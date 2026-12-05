@@ -15,7 +15,7 @@ from turborel import (
     OperationalError,
     ProgrammingError,
 )
-from turborel._codec.requests import CLOSE, EXECUTE, FETCH, PREPARE, QUERY
+from turborel._codec.requests import CLOSE, EXECUTE, FETCH, PREPARE
 from turborel.client import Orientation
 
 if TYPE_CHECKING:
@@ -206,34 +206,3 @@ def test_a_scrollable_standard_cursor_without_scroll_holds_its_rows() -> None:
             cursor.scroll(0, mode="sideways")
         with pytest.raises(NotSupportedError):
             conn.cursor().scroll(0)
-
-
-def test_a_cursor_its_transaction_s_end_left_open_is_closed_first() -> None:
-    """Verifies: [CLIENT Prepared statements] turborel#119, a stale cursor closed.
-
-    A cursor left open, forward or scrollable, as its transaction ended:
-    before its statement runs again the client sends Close, and lets go a
-    24000 of a server that closed it already; one still in its transaction
-    is not closed, and one read to its end or closed is not closed again.
-    """
-    with Peer() as peer:
-        conn = opened(peer, *SCROLLED)
-        peer.reply(prepared(0, 1))
-        statement = conn.prepare("SELECT A FROM T")
-        peer.received()
-        peer.reply(rows((True,)), frame("S"), complete())
-        conn.open_scrollable(statement, rows=1)
-        conn.query("COMMIT")
-        assert [peer.received()[0] for _ in range(2)] == [EXECUTE, QUERY]
-        peer.reply(error(-501, "24000", "not open"), rows((True,)), frame("S"))
-        conn.open_cursor(statement, rows=1)
-        assert [peer.received()[0] for _ in range(2)] == [CLOSE, EXECUTE]
-        peer.reply(complete(), complete(), rows((False,)), complete())
-        conn.query("ROLLBACK")
-        assert conn.execute(statement).rows == [(False,)]
-        assert [peer.received()[0] for _ in range(3)] == [QUERY, CLOSE, EXECUTE]
-        peer.reply(rows((True,)), complete())
-        conn.open_cursor(statement, rows=1)
-        peer.reply(rows((True,)), complete())
-        conn.open_cursor(statement, rows=1)
-        assert [peer.received()[0] for _ in range(2)] == [EXECUTE, EXECUTE]

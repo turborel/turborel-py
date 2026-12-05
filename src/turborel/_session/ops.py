@@ -279,7 +279,6 @@ def reset(session: Session) -> Steps[None]:
         raise session.failed(reply.failure)
     if not isinstance(reply, Complete):
         raise session.lose_by("the server sent no Complete")
-    session.renewed()
 
 
 def change_user(
@@ -304,7 +303,7 @@ def change_user(
             mechanism.ready()
             session.ready(reply.authorization, reply.key, reply.server)
             # Renewed as by Reset, so no transaction is active.
-            session.renewed()
+            session.active = False
             return
         elif isinstance(reply, Error):
             # Refused, whatever the SQLSTATE, as 0P000 of a role, it fails

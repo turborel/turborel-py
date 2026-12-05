@@ -164,22 +164,26 @@ def test_a_scrollable_asyncio_cursor(live: Live) -> None:
 
 
 @pytest.mark.parametrize("end", ["COMMIT", "ROLLBACK"])
-def test_a_cursor_left_open_past_its_transaction_opens_again(
-    live: Live, end: str
-) -> None:
-    """Verifies: [CLIENT Prepared statements] a cursor its transaction's end left open.
+def test_a_transaction_s_end_closes_its_cursors(live: Live, end: str) -> None:
+    """Verifies: [PROTOCOL Execute 'E'] a transaction's end closes its cursors.
 
-    A server may keep a cursor, forward or scrollable, past the end of its
-    transaction until a Close (turborel#119): the client closes it before
-    its statement runs again, so opening it again, executing the statement
-    or a pipeline of it after COMMIT or ROLLBACK works, blocking and for
-    asyncio.
+    Turborel's RULES.md D3680: a cursor, forward or scrollable, left open
+    at COMMIT or ROLLBACK is closed by it. A Fetch of it fails with 24000,
+    and so does a Close; an Execute of its statement opens it anew with
+    no Close before it, as does a plain execution or a pipeline of it.
     """
     conn = connect((live.host, live.port), "ANN", Trust())
     statement = conn.prepare("VALUES 1, 2, 3, 4, 5")
     for opener in (conn.open_cursor, conn.open_scrollable):
         assert ids(opener(statement, rows=1)) == [1]
         conn.query(end)
+        with pytest.raises(Error) as closed:
+            conn.fetch(statement, rows=1)
+        assert closed.value.sqlstate == "24000"
+        with pytest.raises(Error) as unopened:
+            conn.close_cursor(statement)
+        assert unopened.value.sqlstate == "24000"
+        assert not conn.is_lost
         assert ids(opener(statement, rows=1)) == [1]
         conn.query(end)
         assert ids(conn.execute(statement)) == [1, 2, 3, 4, 5]
@@ -191,8 +195,13 @@ def test_a_cursor_left_open_past_its_transaction_opens_again(
     conn.terminate()
 
 
-def test_an_asyncio_cursor_left_open_opens_again(live: Live) -> None:
-    """Verifies: [CLIENT Prepared statements] for asyncio, turborel#119 met alike."""
+def test_an_asyncio_transaction_s_end_closes_its_cursors(live: Live) -> None:
+    """Verifies: [PROTOCOL Execute 'E'] for asyncio, the cursors a commit closed.
+
+    A scrollable cursor left open at ROLLBACK, and a standard API one at
+    COMMIT, each run again with no Close of the client's: the standard
+    cursor's own Close of its old cursor, answered 24000, let go.
+    """
 
     async def main() -> None:
         async with await aio.connect(uri(live)) as db:
@@ -200,6 +209,9 @@ def test_an_asyncio_cursor_left_open_opens_again(live: Live) -> None:
             statement = await client.prepare("VALUES 1, 2, 3")
             await client.open_scrollable(statement, rows=1)
             await client.query("ROLLBACK")
+            with pytest.raises(Error) as closed:
+                await client.fetch(statement, rows=1)
+            assert closed.value.sqlstate == "24000"
             assert ids(await client.open_cursor(statement, rows=1)) == [1]
             await client.query("COMMIT")
             assert ids(await client.execute(statement, ())) == [1, 2, 3]

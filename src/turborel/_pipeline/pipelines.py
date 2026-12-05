@@ -26,12 +26,7 @@ from typing import TYPE_CHECKING, Final
 from turborel._codec import requests
 from turborel._errors import Error
 from turborel._session.ops import Send
-from turborel._statements.prepared import (
-    close_stale,
-    completion,
-    execute_reply,
-    execute_request,
-)
+from turborel._statements.prepared import completion, execute_reply, execute_request
 from turborel._statements.queries import query_reply
 
 if TYPE_CHECKING:
@@ -181,9 +176,6 @@ def run(
         Error: The connection's failure, once it is lost; under skip, the
             failure of undoing the requests after a failed one.
     """
-    # Cursors a server kept past their transaction closed first, so no
-    # Execute of their statements is refused (turborel#119).
-    yield from close_stale(session)
     began = session.active
     sent = guarded(queued) if skip else list(queued)
     ends = session.autocommit and not skip

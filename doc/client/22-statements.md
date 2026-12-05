@@ -100,13 +100,13 @@ close ends the transaction. A failed move leaves the cursor where it
 was; a move other than NEXT of a cursor not opened scrollable fails
 with SQLSTATE 42000, the cursor open as it was.
 
-**A cursor past its transaction.** A server may keep a cursor, forward
-or scrollable, open past the end of its transaction, refusing to run its
-statement again with SQLSTATE 24000 until it is closed (turborel#119).
-The connection notes each cursor it leaves open, and before its
-statement is executed again, its cursor opened again or a pipeline run,
-it closes one whose transaction has since ended; a server that closed it
-already answers 24000, which is let go.
+**A cursor past its transaction.** A transaction's end closes every
+cursor opened in it, forward or scrollable, whatever ends it: COMMIT,
+ROLLBACK, a statement under autocommit, or a cursor's own end with
+`fetch-ends` (Turborel's RULES.md D3680). A `fetch` or `close_cursor` of
+a cursor so closed fails with SQLSTATE 24000, and `open_cursor`,
+`open_scrollable` or `execute` of its statement opens it anew, with no
+close before it.
 
 **Describing.** `describe` gives a statement's parameters and columns
 as the server has them now; `describe_cursor` an open cursor's columns.
