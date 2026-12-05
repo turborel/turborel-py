@@ -133,7 +133,7 @@ connection of its own and waits for the server to close it.
 | A connection refused while its database is held REFUSED, not to be retried | -919, 08T01 |
 | A login refused while the database is opened again in place, after the rounds `connect_timeout` allows | -919, 08T02 |
 | A login refused while the database waits for room under STORAGE.MAX_BYTES, no round made again for it | the server's, 53100 |
-| A cluster node's certificate bound to other ranges, the connection kept | -919, 28T02 |
+| A cluster node's certificate bound to other ranges, the connection kept | -104, 28T02 |
 | A certificate held in memory, where the platform has no anonymous file of memory | -919, 08006 |
 | Connection attributes past the protocol's bounds, before anything is sent | -919, 08001 |
 | A statement cancelled | -920, TB920 |

@@ -110,11 +110,11 @@ def ends_connection(failure: Failure) -> bool:
     """Whether the server closes the connection after `failure` [PROTOCOL Error 'E'].
 
     A connection exception (class 08) but 08003, which names another
-    connection; or credentials refused as the connection is made (class
-    28, of a connection exception's SQLCODE, -919). 28T02, a cluster
-    node's certificate bound to other ranges, which a statement may meet
-    though its SQLCODE is -919 too, keeps the connection: it is decided by
-    its SQLSTATE, given whole and never retried.
+    connection; or class 28 of a connection exception's SQLCODE, -919:
+    credentials refused at login, or a session whose user was dropped. A
+    statement's class 28 has another SQLCODE and keeps the connection, as
+    28T02 and the 28000 of SET SESSION AUTHORIZATION do (Turborel's
+    RULES.md D3720); 28T02 is kept apart too, as a guard.
     """
     state = failure.sqlstate
     connecting = (

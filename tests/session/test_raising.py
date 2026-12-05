@@ -62,6 +62,7 @@ def test_a_failure_is_raised_by_its_sqlstate_s_class(
         ("08003", -919, False),
         ("28000", -919, True),
         ("28000", -104, False),
+        ("28T02", -104, False),
         ("28T02", -919, False),
         ("53100", -918, False),
         ("42000", -919, False),
@@ -72,7 +73,8 @@ def test_which_failures_end_the_connection(
 ) -> None:
     """Verifies: [PROTOCOL Error 'E'] class 08 but 08003, or 28 at login, ends it.
 
-    28T02 of SQLCODE -919 too is decided by its SQLSTATE, and keeps it.
+    A statement's class 28 of another SQLCODE keeps it, 28T02 of -104
+    (Turborel's RULES.md D3720); 28T02 kept apart of -919 too, a guard.
     """
     assert ends_connection(failure(sqlstate, sqlcode)) is ends
 

@@ -22,7 +22,7 @@ failure from another
 | 25 | invalid transaction state | `InternalError` | |
 | 26 | invalid SQL statement name | `ProgrammingError` | |
 | 27 | triggered data change violation | `OperationalError` | |
-| 28 | invalid authorization specification | `OperationalError` | as the connection is made, of SQLCODE -919, 28T02 apart |
+| 28 | invalid authorization specification | `OperationalError` | of SQLCODE -919, at login or of a user dropped |
 | 2A | syntax error or access rule violation, of an older server | `ProgrammingError` | |
 | 2B | dependent privilege descriptors still exist | `InternalError` | |
 | 2D | invalid transaction termination | `InternalError` | |
@@ -67,10 +67,10 @@ STORAGE.MAX_BYTES, passes to the next server, and no round of the
 servers is made again for it, as only an operator ends that wait; a
 statement's 53100 keeps the connection. A failure of class 28 with
 SQLCODE -919 ends the connection, at login and when the session's user
-is dropped, 28000, as the server ends it (turborel#121), except 28T02, a
-cluster node's certificate bound to other ranges: decided by its
-SQLSTATE, it keeps the connection, as the server does, and is never
-retried (turborel#120).
+is dropped, 28000, as the server ends it. A statement's class 28 has
+another SQLCODE and keeps the connection, as 28T02, a cluster node's
+certificate bound to other ranges, and the 28000 of SET SESSION
+AUTHORIZATION do; 28T02 is never retried (Turborel's RULES.md D3720).
 
 A server answering TBS01, its database on a store a newer opener took,
 or TBR04, a member removed from its replica group, serves nothing, not
@@ -103,7 +103,7 @@ place ([Transactions](../user/05-transactions.md)).
 | 08T02 | -919 | a login refused while the database is opened again in place: connected again within the connect timeout |
 | TBS01 | -917 | a database on a store whose directory a newer opener took, serving nothing until it is stopped: the connection closed by the driver |
 | TBR04 | -917 | a member removed from its replica group, serving nothing until its server is stopped: the connection closed by the driver |
-| 28T02 | -919 | a cluster node's certificate bound to other ranges: of class 28, the connection kept, never retried |
+| 28T02 | -104 | a cluster node's certificate bound to other ranges: the connection kept, never retried |
 | TB911 | -911 | a conflict with another transaction: the statement undone, the transaction going on |
 | TB918 | -918 | a memory budget, a buffer pool, EXECUTOR.MAX_ITERATIONS or a STATEMENT LIMIT spent: the statement failed |
 

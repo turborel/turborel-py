@@ -213,18 +213,20 @@ def test_a_backup_s_refusal_of_a_write_keeps_the_server(
 @pytest.mark.parametrize(
     ("told", "kind"),
     [
-        (error(-919, "28T02", "the certificate binds other ranges"), OperationalError),
+        (error(-104, "28T02", "the certificate binds other ranges"), OperationalError),
+        (error(-104, "28000", "no such authorization"), OperationalError),
         (error(-918, "53100", "past STORAGE.MAX_BYTES", active=True), OperationalError),
     ],
 )
 def test_a_statement_s_refusal_keeps_the_connection(
     told: bytes, kind: type[Error]
 ) -> None:
-    """Verifies: [PROTOCOL Errors and notices] 28T02 by its SQLSTATE, not -919.
+    """Verifies: [PROTOCOL Errors and notices] a statement's class 28 keeps it.
 
-    A statement refused with 28T02, a cluster node's certificate bound to
-    other ranges, SQLCODE -919, keeps the connection, decided by its
-    SQLSTATE; it is given whole and not run again. So does 53100 of a
+    Turborel's RULES.md D3720: a statement refused with 28T02, a cluster
+    node's certificate bound to other ranges, SQLCODE -104, or the 28000
+    of SET SESSION AUTHORIZATION, of another SQLCODE than -919, keeps the
+    connection; it is given whole and not run again. So does 53100 of a
     statement, which only at login passes to the next host. Blocking and
     for asyncio.
     """
@@ -255,7 +257,7 @@ def test_a_user_dropped_mid_session_loses_the_connection() -> None:
 
     A user dropped while its session runs: the next statement is answered
     28000 with SQLCODE -919, and the server ends the connection. The rule
-    is class 28 of -919 ends it, 28T02 alone apart: the failure given whole,
+    is class 28 of -919 ends it (Turborel's RULES.md D3720): the failure given whole,
     the connection lost, every later call raising it again. Blocking and
     for asyncio.
     """
