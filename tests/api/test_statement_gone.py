@@ -59,12 +59,16 @@ def test_asyncio_statements_gone_are_prepared_again_once(
             cursor = conn.cursor()
             peer.reply(prepared(0, 0), GONE, prepared(1, 0), complete())
             await cursor.execute("UPDATE T SET A = ?", (True,))
-            assert kinds(peer, 4) == [PREPARE, EXECUTE, PREPARE, EXECUTE]
+            # Read in a thread, so the loop runs on: on Windows its last
+            # write may still be under way.
+            sent = await asyncio.to_thread(kinds, peer, 4)
+            assert sent == [PREPARE, EXECUTE, PREPARE, EXECUTE]
             scrolled = conn.cursor(scrollable=True)
             peer.reply(prepared(2, 1), complete(), GONE, prepared(3, 1))
             peer.reply(rows((True,)), frame("S"))
             await scrolled.execute("SELECT A FROM T WHERE B = ?", (1,))
-            assert kinds(peer, 5) == [PREPARE, DEALLOCATE, EXECUTE, PREPARE, EXECUTE]
+            sent = await asyncio.to_thread(kinds, peer, 5)
+            assert sent == [PREPARE, DEALLOCATE, EXECUTE, PREPARE, EXECUTE]
             assert await scrolled.fetchone() == (True,)
             conn.client.close()
 
