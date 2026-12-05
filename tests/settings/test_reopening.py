@@ -32,9 +32,13 @@ class Reopening:
     them is taken with Ready. Each connection's time is kept.
     """
 
-    def __init__(self, refusals: int | None) -> None:
-        """Listen on a port of its own; `refusals` None refuses every login."""
+    def __init__(self, refusals: int | None, refusal: bytes = REOPENING) -> None:
+        """Listen on a port of its own; `refusals` None refuses every login.
+
+        Each refusal is the Error `refusal`, 08T02 unless another is given.
+        """
         self.refusals = refusals
+        self.refusal = refusal
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.listener.settimeout(0.05)
         self.port = self.listener.getsockname()[1]
@@ -56,7 +60,7 @@ class Reopening:
                 if read_frame(peer) is None:
                     continue
                 if refused:
-                    peer.sendall(REOPENING)
+                    peer.sendall(self.refusal)
                     peer.shutdown(socket.SHUT_WR)
                 else:
                     peer.sendall(ready())
@@ -83,8 +87,8 @@ def reopening() -> Iterator[type[Reopening]]:
     made: list[Reopening] = []
 
     class Made(Reopening):
-        def __init__(self, refusals: int | None) -> None:
-            super().__init__(refusals)
+        def __init__(self, refusals: int | None, refusal: bytes = REOPENING) -> None:
+            super().__init__(refusals, refusal)
             made.append(self)
 
     yield Made
@@ -196,3 +200,39 @@ def test_a_reopening_server_is_connected_to_for_asyncio(
 
     asyncio.run(main())
     assert (len(server.times), len(once.times)) == (3, 1)
+
+
+FULL = error(-918, "53100", "the database waits for room under STORAGE.MAX_BYTES")
+"""A login refused while the database waits for room to be opened again."""
+
+
+def test_a_login_refused_for_room_passes_to_the_next_host(
+    reopening: type[Reopening],
+) -> None:
+    """Verifies: [CLIENT Several servers] 53100 at login, the next host, no round.
+
+    Turborel's RULES.md D3641: a server refusing a login with 53100 as its
+    database waits for room is passed for the next host, and no round is
+    made again for it, blocking and for asyncio; alone, its refusal is
+    given at once, within any connect timeout. A round made again for
+    another host's 08T02 is that host's doing.
+    """
+    full = reopening(None, FULL)
+    kept = reopening(0)
+    both = (
+        f"turborel://ANN@127.0.0.1:{full.port},127.0.0.1:{kept.port}/"
+        "?tls_mode=disable&connect_timeout=10"
+    )
+    Settings.from_uri(both).connect().close()
+
+    async def main() -> None:
+        conn = await aio.connect(both)
+        conn.client.close()
+
+    asyncio.run(main())
+    assert (len(full.times), len(kept.times)) == (2, 2)
+    began = time.monotonic()
+    with pytest.raises(OperationalError) as refused:
+        Settings.from_uri(full.uri(10)).connect()
+    assert time.monotonic() - began < 1
+    assert (refused.value.sqlstate, len(full.times)) == ("53100", 3)

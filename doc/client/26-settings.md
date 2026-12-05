@@ -94,7 +94,9 @@ role `target` asks is passed for the next; the first kept is given. A
 refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
 and no next server is tried. A server answering SQLSTATE TBS01 or
 TBR04, which serves nothing until it is stopped, is passed for the next,
-as one gone. A round of the hosts that kept none, one
+as one gone. So is one refusing a login with 53100 as its database waits
+for room under STORAGE.MAX_BYTES, which lasts until an operator acts: no
+round is made again for it. A round of the hosts that kept none, one
 refusing with SQLSTATE 08T02 as its database is opened again in place,
 is made again after a wait, while the wait ends within
 `connect_timeout` from the first round. Each wait is twice the one

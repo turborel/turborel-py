@@ -380,6 +380,9 @@ def again(
 
     Only if one host refused as its database is opened again (08T02) and
     the wait ends within `limit` of the first round's start, `spent` ago.
+    A login refused with 53100, as the database waits for room under its
+    STORAGE.MAX_BYTES, lasts until an operator acts: its host is passed
+    for the next and makes no round again (Turborel's RULES.md D3641).
     With no connect timeout there is no bound to keep, and no round is
     made again.
     """

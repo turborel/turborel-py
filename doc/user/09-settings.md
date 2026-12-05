@@ -100,7 +100,10 @@ SQLSTATE 08001, or 28000 if the last refused the user. A server whose
 database is held REFUSED refuses with 08T01, which is given at once,
 no next server tried, as it is not to be retried. One answering TBS01,
 its database on a store a newer opener took, or TBR04, a member removed
-from its replica group, is passed for the next, as a server gone.
+from its replica group, is passed for the next, as a server gone. One
+refusing a login with 53100, as its database waits for room under its
+STORAGE.MAX_BYTES, is passed for the next too, and no round is made
+again for it, as only an operator ends that wait.
 
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with SQLSTATE

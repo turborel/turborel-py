@@ -72,6 +72,8 @@ NO_CONNECTION: Final = "08003"
 """SQLSTATE 08003: a connection that does not exist, another than this."""
 INVALID_AUTHORIZATION: Final = "28"
 """SQLSTATE's class of credentials refused."""
+RANGES_REFUSED: Final = "28T02"
+"""SQLSTATE 28T02: a cluster node's certificate bound to other ranges."""
 FENCED: Final = "TBS01"
 """SQLSTATE TBS01: a database on a store a newer opener took, serving nothing."""
 REMOVED: Final = "TBR04"
@@ -109,11 +111,16 @@ def ends_connection(failure: Failure) -> bool:
 
     A connection exception (class 08) but 08003, which names another
     connection; or credentials refused as the connection is made (class
-    28, of a connection exception's SQLCODE, -919).
+    28, of a connection exception's SQLCODE, -919). 28T02, a cluster
+    node's certificate bound to other ranges, which a statement may meet
+    though its SQLCODE is -919 too, keeps the connection: it is decided by
+    its SQLSTATE, given whole and never retried.
     """
     state = failure.sqlstate
-    connecting = state.startswith(INVALID_AUTHORIZATION) and (
-        failure.sqlcode == CONNECTION_FAILURE_SQLCODE
+    connecting = (
+        state.startswith(INVALID_AUTHORIZATION)
+        and failure.sqlcode == CONNECTION_FAILURE_SQLCODE
+        and state != RANGES_REFUSED
     )
     lost = state.startswith(CONNECTION_EXCEPTION) and state != NO_CONNECTION
     return lost or connecting

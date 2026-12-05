@@ -62,13 +62,18 @@ def test_a_failure_is_raised_by_its_sqlstate_s_class(
         ("08003", -919, False),
         ("28000", -919, True),
         ("28000", -104, False),
+        ("28T02", -919, False),
+        ("53100", -918, False),
         ("42000", -919, False),
     ],
 )
 def test_which_failures_end_the_connection(
     sqlstate: str, sqlcode: int, *, ends: bool
 ) -> None:
-    """Verifies: [PROTOCOL Error 'E'] class 08 but 08003, or 28 at login, ends it."""
+    """Verifies: [PROTOCOL Error 'E'] class 08 but 08003, or 28 at login, ends it.
+
+    28T02 of SQLCODE -919 too is decided by its SQLSTATE, and keeps it.
+    """
     assert ends_connection(failure(sqlstate, sqlcode)) is ends
 
 

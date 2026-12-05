@@ -208,3 +208,77 @@ def test_a_backup_s_refusal_of_a_write_keeps_the_server(
         with pytest.raises(InternalError):
             failover.connect(settings)
     assert tried == [7001, 7001]
+
+
+@pytest.mark.parametrize(
+    ("told", "kind"),
+    [
+        (error(-919, "28T02", "the certificate binds other ranges"), OperationalError),
+        (error(-918, "53100", "past STORAGE.MAX_BYTES", active=True), OperationalError),
+    ],
+)
+def test_a_statement_s_refusal_keeps_the_connection(
+    told: bytes, kind: type[Error]
+) -> None:
+    """Verifies: [PROTOCOL Errors and notices] 28T02 by its SQLSTATE, not -919.
+
+    A statement refused with 28T02, a cluster node's certificate bound to
+    other ranges, SQLCODE -919, keeps the connection, decided by its
+    SQLSTATE; it is given whole and not run again. So does 53100 of a
+    statement, which only at login passes to the next host. Blocking and
+    for asyncio.
+    """
+    with Peer() as peer:
+        conn = opened(peer)
+        peer.reply(told, complete())
+        with pytest.raises(kind) as refused:
+            conn.query("SELECT * FROM RANGED")
+        assert refused.value.failure is not None
+        assert not conn.is_lost
+        conn.query("VALUES 1")
+        assert [peer.received()[0] for _ in range(2)] == [QUERY, QUERY]
+
+    async def main() -> None:
+        with Peer() as peer:
+            client = await opened_async(peer)
+            peer.reply(told)
+            with pytest.raises(kind):
+                await client.query("SELECT * FROM RANGED")
+            assert not client.is_lost
+            client.close()
+
+    asyncio.run(main())
+
+
+def test_a_user_dropped_mid_session_loses_the_connection() -> None:
+    """Verifies: [PROTOCOL Errors and notices] 28000 of -919 mid-session ends it.
+
+    A user dropped while its session runs: the next statement is answered
+    28000 with SQLCODE -919, and the server ends the connection. The rule
+    is class 28 of -919 ends it, 28T02 alone apart: the failure given whole,
+    the connection lost, every later call raising it again. Blocking and
+    for asyncio.
+    """
+    dropped = error(-919, "28000", "the user ANN no longer exists")
+    with Peer() as peer:
+        conn = opened(peer)
+        peer.reply(dropped)
+        peer.close()
+        with pytest.raises(OperationalError) as gone:
+            conn.query("VALUES 1")
+        assert (gone.value.sqlstate, gone.value.sqlcode) == ("28000", -919)
+        assert conn.is_lost
+        with pytest.raises(OperationalError) as again:
+            conn.query("VALUES 2")
+        assert again.value is gone.value
+
+    async def main() -> None:
+        with Peer() as peer:
+            client = await opened_async(peer)
+            peer.reply(dropped)
+            peer.close()
+            with pytest.raises(OperationalError):
+                await client.query("VALUES 1")
+            assert client.is_lost
+
+    asyncio.run(main())
