@@ -165,6 +165,14 @@ class Peer:
         kind, length = decode_header(self._read(5), 1 << 24)
         return kind, self._read(length)
 
+    def rest(self) -> bytes:
+        """All the client sent past what `received` gave, once it closed."""
+        with self._told:
+            self._told.wait_for(lambda: self._ended, 10)
+            data = bytes(self._heard)
+            self._heard.clear()
+            return data
+
     def _read(self, count: int) -> bytes:
         if self._ending is not None:
             return self._heard_read(count)

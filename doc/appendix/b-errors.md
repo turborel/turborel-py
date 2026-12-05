@@ -61,6 +61,12 @@ tried. A server may refuse before it reads the Hello, as past
 SERVER.MAX_CONNECTIONS, with one Error, 08004, and close; the driver,
 its Hello unwritten, reads that Error and gives it.
 
+A COMMIT in doubt fails with SQLCODE -922 and SQLSTATE 08007: whether
+the transaction was committed is unknown. The driver gives it as the
+server told it and never retries it: it sends the COMMIT once, replays
+no transaction, and tries no other server or pooled connection in its
+place ([Transactions](../user/05-transactions.md)).
+
 ## Turborel's own SQLSTATEs
 
 | SQLSTATE | SQLCODE | What |

@@ -37,6 +37,14 @@ A statement that fails leaves the transaction active, unless its
 failure rolled it back; the error's `transaction_active` says which
 ([Errors and Diagnostics](10-errors.md)).
 
+A COMMIT in doubt fails with SQLCODE -922, SQLSTATE 08007, an
+`OperationalError`: the server cannot say whether the transaction was
+committed, as when its commit record was not synced. The driver gives
+it as the server told it and never sends the COMMIT again, nor replays
+the transaction, nor tries another server or a pooled connection in its
+place. The connection is lost. The program decides, as by reading on a
+new connection whether the transaction's changes are there.
+
 ## Autocommit
 
 With `autocommit` set, each statement is its own transaction: the
