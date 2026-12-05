@@ -77,7 +77,10 @@ in the process's memory alone. `lookups()` gives its hits and misses.
 **Timeouts.** `Timeouts.connect` bounds connecting, beginning TLS and each
 step of the login, 30 seconds by default; `Timeouts.read` each read or
 write after, no limit by default. A wait that runs out loses the
-connection. A named pipe is bounded only as it is opened.
+connection. A named pipe is bounded only as it is opened. A read, a
+write or a connect a signal interrupts is made again, no failure, with
+the time left of its limit, as Python makes an interrupted call again
+(PEP 475).
 
 **What a connection asks for.** By default every capability but
 compression. `Offer.none()` asks for none, `compressed()` adds

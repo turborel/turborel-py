@@ -19,6 +19,7 @@ from turborel._codec import requests
 from turborel._codec.called import CalledParameter, ParameterMode
 from turborel._codec.orientation import Orientation
 from turborel._codec.replies import Complete, Description, Error, Prepared
+from turborel._errors import Error as Failed
 from turborel._session.capabilities import CURSORS, DESCRIBE, FETCH_ENDS, SCROLL
 from turborel._session.ops import Send, receive
 from turborel._statements.queries import Rowset, rows
@@ -127,10 +128,44 @@ def _execute(
     return Send(sent.encode())
 
 
+NOT_OPEN = "24000"
+"""SQLSTATE 24000: a cursor not open, as one its transaction's end closed."""
+
+
+def close_stale(session: Session, only: tuple[int, int] | None = None) -> Steps[None]:
+    """Close each cursor left open in a transaction since ended; `only` that one.
+
+    A server may keep a cursor past its transaction's end until a Close,
+    and refuse to open it again until then (turborel#119), so the client
+    closes it before the statement runs again. A server that closed it
+    answers 24000, which is let go.
+    """
+    for key, (opened, _) in list(session.cursors.items()):
+        if (only is not None and key != only) or opened == session.endings:
+            continue
+        del session.cursors[key]
+        statement, number = key
+        yield Send(requests.Close(statement, cursor=number).encode())
+        try:
+            yield from completion(session)
+        except Failed as e:
+            if e.sqlstate != NOT_OPEN:
+                raise
+
+
+def _kept(session: Session, key: tuple[int, int], *, open_: bool, scroll: bool) -> None:
+    """Note whether the cursor `key` is left open, and in which transaction."""
+    if open_:
+        session.cursors[key] = (session.endings, scroll)
+    else:
+        session.cursors.pop(key, None)
+
+
 def execute(
     session: Session, statement: Statement, values: Sequence[object]
 ) -> Steps[Outcome]:
     """The statement executed with `values`: a query's rows whole, or its completion."""
+    yield from close_stale(session, (statement.number, 0))
     yield _execute(session, (statement, 0, session.autocommit), values, 0)
     return (yield from execute_reply(session, statement))
 
@@ -170,9 +205,12 @@ def open_cursor(
     # `fetch-ends`, a scrollable one at its Close alone; without, the
     # transaction is left to the program.
     ends = session.autocommit and FETCH_ENDS in session.told.granted
+    key = (statement.number, number)
+    yield from close_stale(session, key)
     sent = _execute(session, (statement, number, ends), values, rows_now, scroll=scroll)
     yield sent
     found, more = yield from rows(session)
+    _kept(session, key, open_=more or scroll, scroll=scroll)
     return Batch(found, more)
 
 
@@ -195,6 +233,11 @@ def fetch(
     )
     yield Send(sent.encode())
     found, more = yield from rows(session)
+    key = (statement.number, number)
+    kept = session.cursors.get(key)
+    if kept is not None and not more and not kept[1]:
+        # A forward cursor's last row read closes it.
+        del session.cursors[key]
     return Batch(found, more)
 
 
@@ -202,6 +245,7 @@ def close(session: Session, cursor: tuple[Statement, int]) -> Steps[None]:
     """An open cursor closed."""
     statement, number = cursor
     session.needs(CURSORS, ok=number == 0)
+    session.cursors.pop((statement.number, number), None)
     yield Send(requests.Close(statement.number, cursor=number).encode())
     yield from completion(session)
 

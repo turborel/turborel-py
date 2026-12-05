@@ -161,3 +161,53 @@ def test_a_scrollable_asyncio_cursor(live: Live) -> None:
             await db.rollback()
 
     asyncio.run(main())
+
+
+@pytest.mark.parametrize("end", ["COMMIT", "ROLLBACK"])
+def test_a_cursor_left_open_past_its_transaction_opens_again(
+    live: Live, end: str
+) -> None:
+    """Verifies: [CLIENT Prepared statements] a cursor its transaction's end left open.
+
+    A server may keep a cursor, forward or scrollable, past the end of its
+    transaction until a Close (turborel#119): the client closes it before
+    its statement runs again, so opening it again, executing the statement
+    or a pipeline of it after COMMIT or ROLLBACK works, blocking and for
+    asyncio.
+    """
+    conn = connect((live.host, live.port), "ANN", Trust())
+    statement = conn.prepare("VALUES 1, 2, 3, 4, 5")
+    for opener in (conn.open_cursor, conn.open_scrollable):
+        assert ids(opener(statement, rows=1)) == [1]
+        conn.query(end)
+        assert ids(opener(statement, rows=1)) == [1]
+        conn.query(end)
+        assert ids(conn.execute(statement)) == [1, 2, 3, 4, 5]
+        conn.open_cursor(statement, rows=1)
+        conn.query(end)
+        outcome = conn.pipeline().execute(statement, ()).run()[0]
+        assert ids(outcome) == [1, 2, 3, 4, 5]
+        conn.query(end)
+    conn.terminate()
+
+
+def test_an_asyncio_cursor_left_open_opens_again(live: Live) -> None:
+    """Verifies: [CLIENT Prepared statements] for asyncio, turborel#119 met alike."""
+
+    async def main() -> None:
+        async with await aio.connect(uri(live)) as db:
+            client = db.client
+            statement = await client.prepare("VALUES 1, 2, 3")
+            await client.open_scrollable(statement, rows=1)
+            await client.query("ROLLBACK")
+            assert ids(await client.open_cursor(statement, rows=1)) == [1]
+            await client.query("COMMIT")
+            assert ids(await client.execute(statement, ())) == [1, 2, 3]
+            cursor = db.cursor(scrollable=True)
+            await cursor.execute("VALUES 1, 2, 3")
+            await db.commit()
+            await cursor.execute("VALUES 1, 2, 3")
+            assert await cursor.fetchall() == [(1,), (2,), (3,)]
+            await cursor.close()
+
+    asyncio.run(main())

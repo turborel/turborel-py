@@ -86,6 +86,13 @@ class Session:
     max_body: int = MAX_BODY
     lost: DriverError | None = None
     active: bool = False
+    endings: int = 0
+    """How many times a transaction has ended, as `active` turned false."""
+    cursors: dict[tuple[int, int], tuple[int, bool]] = field(default_factory=dict)
+    """Each cursor left open, by its statement's number and its own: the
+    `endings` as it opened, and whether it is scrollable. A server may
+    keep a cursor past its transaction's end (turborel#119), so one opened
+    in a transaction since ended is closed before it opens again."""
     warning: str | None = None
     autocommit: bool = False
     next_statement: int = 0
@@ -145,17 +152,29 @@ class Session:
             self.lost = error
         return error
 
+    def transacting(self, *, active: bool) -> None:
+        """Whether a transaction is active now, its end counted in `endings`."""
+        if self.active and not active:
+            self.endings += 1
+        self.active = active
+
+    def renewed(self) -> None:
+        """The session renewed by Reset or ChangeUser: no transaction, no cursor."""
+        self.transacting(active=False)
+        self.cursors.clear()
+
     def noted(self, reply: Reply) -> Reply:
         """`reply`, its end of a statement noted: whether a transaction goes on."""
         if isinstance(reply, Complete):
-            self.active = reply.active
+            self.transacting(active=reply.active)
             warned = reply.sqlstate.startswith(_WARNING_CLASS)
             self.warning = reply.sqlstate if warned else None
             if reply.position is not None:
                 self.told.position = reply.position
             self.told.completed = reply
         elif isinstance(reply, Error):
-            self.active, self.warning = active_after(reply.failure), None
+            self.transacting(active=active_after(reply.failure))
+            self.warning = None
         elif isinstance(reply, Description):
             self.active, self.warning = True, None
         elif isinstance(reply, Rows | Suspended | LobData | LobCreated):

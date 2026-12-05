@@ -100,6 +100,14 @@ close ends the transaction. A failed move leaves the cursor where it
 was; a move other than NEXT of a cursor not opened scrollable fails
 with SQLSTATE 42000, the cursor open as it was.
 
+**A cursor past its transaction.** A server may keep a cursor, forward
+or scrollable, open past the end of its transaction, refusing to run its
+statement again with SQLSTATE 24000 until it is closed (turborel#119).
+The connection notes each cursor it leaves open, and before its
+statement is executed again, its cursor opened again or a pipeline run,
+it closes one whose transaction has since ended; a server that closed it
+already answers 24000, which is let go.
+
 **Describing.** `describe` gives a statement's parameters and columns
 as the server has them now; `describe_cursor` an open cursor's columns.
 Both need `describe`.
