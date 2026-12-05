@@ -207,7 +207,7 @@ def told_its_end(session: Session) -> bool:
     client leaves as a server gone (`abandons`), which keeps it open.
     """
     failure = getattr(session.lost, "failure", None)
-    return failure is not None and ends_connection(failure)
+    return failure is not None and (session.server_ended or ends_connection(failure))
 
 
 def refused(frame: Frame, session: Session) -> DriverError | None:
@@ -307,6 +307,8 @@ def change_user(
             session.renewed()
             return
         elif isinstance(reply, Error):
-            raise session.failed(reply.failure)
+            # Refused, whatever the SQLSTATE, as 0P000 of a role, it fails
+            # the connection [PROTOCOL ChangeUser 'U'].
+            raise session.ended_by(reply.failure)
         else:
             raise session.lose_by("the server sent no Ready")

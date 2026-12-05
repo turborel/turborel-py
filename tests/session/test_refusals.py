@@ -8,8 +8,9 @@ from typing import IO, TYPE_CHECKING, cast
 import pytest
 from tests.kit import Peer, complete, error, notice, ready
 
-from turborel import OperationalError
+from turborel import DatabaseError, OperationalError
 from turborel._auth.mechanisms import Trust
+from turborel._codec.requests import CHANGE_USER
 from turborel._settings import failover
 from turborel.client import Connection, Settings
 
@@ -141,6 +142,37 @@ def test_a_role_for_change_user_needs_role_granted() -> None:
             conn.change_user("BOB", Trust(), role="CLERK")
         assert refused.value.sqlstate == "08006"
         assert not conn.is_lost
+
+
+@pytest.mark.parametrize(
+    ("sqlcode", "sqlstate"),
+    [(-104, "0P000"), (-919, "28000"), (-917, "25000")],
+)
+def test_a_change_user_refused_fails_the_connection(
+    sqlcode: int, sqlstate: str
+) -> None:
+    """Verifies: [PROTOCOL ChangeUser 'U'] refused, it fails the connection.
+
+    Whatever the refusal's SQLSTATE, 0P000 of a role not granted, class
+    28 or another, the server's Error given whole, the connection lost,
+    its end read, every later call raising the same failure, nothing more
+    sent.
+    """
+    with Peer() as peer:
+        peer.reply(ready(capabilities=("change-user", "role")))
+        conn = Connection.open(peer.client, "ANN", Trust())
+        peer.received()
+        peer.reply(error(sqlcode, sqlstate, "refused"))
+        peer.close()
+        with pytest.raises(DatabaseError) as refused:
+            conn.change_user("BOB", Trust(), role="CLERK")
+        assert (refused.value.sqlstate, refused.value.sqlcode) == (sqlstate, sqlcode)
+        assert conn.is_lost
+        with pytest.raises(DatabaseError) as again:
+            conn.query("VALUES 1")
+        assert again.value is refused.value
+        assert peer.received()[0] == CHANGE_USER
+        assert peer.rest() == b""
 
 
 def test_a_server_of_tls_alone_refuses_a_client_in_the_clear() -> None:

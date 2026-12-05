@@ -124,7 +124,8 @@ print(conn.setting("SESSION.TIME_ZONE"), conn.in_transaction)
 
 `change_user` proves another user, or the same again, over the same
 connection, by any mechanism, and renews the session as `reset` does,
-under a new cancel key. A refusal fails the connection.
+under a new cancel key. A refusal fails the connection, whatever its
+SQLSTATE, 0P000 of a role not granted among them.
 
 ```python
 from turborel.client import Scram, connect_local

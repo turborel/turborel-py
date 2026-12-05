@@ -111,7 +111,7 @@ again.
 | `canceller()` | what cancels its statements from another thread |
 | `ping()` | whether the server and the connection are alive |
 | `reset()` | the session as it was at login, its user kept |
-| `change_user(user, mechanism, role=None)` | the connection authenticated again as `user`, its session of the new user's default role, or of `role`, which needs `role` granted |
+| `change_user(user, mechanism, role=None)` | the connection authenticated again as `user`, its session of the new user's default role, or of `role`, which needs `role` granted; refused, whatever the SQLSTATE, the connection lost |
 | `query(sql)` and the rest | statements, prepared statements and cursors ([Statements and Cursors](22-statements.md)) |
 | `terminate()` | the session ended, its transaction as SESSION.COMMIT_AT_END says; a notice or status before a failing commit's failure read past, that failure raised; waiting for the close at most the read timeout, else 60 seconds, or over a stream given to `open` as its maker set it |
 | `close()` | the connection closed, a copy under way abandoned and an active transaction rolled back first, then the session ended by Terminate, so closing never commits, whatever SESSION.COMMIT_AT_END says; a rollback that fails, as on a connection already broken, is let go and no Terminate sent |

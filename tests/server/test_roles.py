@@ -57,8 +57,13 @@ def test_a_role_named_as_the_session_begins(live: Live) -> None:
         assert role_of(clerk) == "DCLERK"
         clerk.change_user("ANN", Trust())
         assert role_of(clerk) != "DCLERK"
+        with pytest.raises(DatabaseError) as unknown:
+            clerk.change_user("ANN", Trust(), role="NO_SUCH_ROLE")
+        assert unknown.value.sqlstate == "0P000"
+        assert clerk.is_lost
     finally:
-        clerk.terminate()
+        if not clerk.is_lost:
+            clerk.terminate()
     with pytest.raises(DatabaseError) as refused:
         connect_to(
             Tcp(live.host, live.port), "ANN", Trust(), offer=Offer(role="NO_SUCH_ROLE")

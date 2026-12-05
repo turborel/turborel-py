@@ -85,6 +85,8 @@ class Session:
     """The cancel key Ready gave: the client's secret (R-SAFE-4)."""
     max_body: int = MAX_BODY
     lost: DriverError | None = None
+    server_ended: bool = False
+    """Whether the server ends the connection after the failure that lost it."""
     active: bool = False
     endings: int = 0
     """How many times a transaction has ended, as `active` turned false."""
@@ -150,6 +152,15 @@ class Session:
         error = raised(failure)
         if ends_connection(failure) or abandons(failure):
             self.lost = error
+        return error
+
+    def ended_by(self, failure: Failure) -> DriverError:
+        """A failure after which the server ends the connection, whatever it is.
+
+        As a refused ChangeUser: the connection lost, its end read.
+        """
+        error = raised(failure)
+        self.lost, self.server_ended = error, True
         return error
 
     def transacting(self, *, active: bool) -> None:
