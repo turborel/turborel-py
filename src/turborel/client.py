@@ -52,6 +52,7 @@ from turborel._codec.debug import (
     RoutineText,
 )
 from turborel._codec.failures import Diagnostics, Failure, Notice
+from turborel._codec.orientation import Orientation
 from turborel._codec.replies import Complete, Timing
 from turborel._copy.copying import CHUNK_BYTES
 from turborel._copy.delimited import DEFAULT_MAX_RECORD, Delimited, Dialect
@@ -186,6 +187,7 @@ __all__ = [
     "Offer",
     "OnError",
     "Options",
+    "Orientation",
     "Origin",
     "Outcome",
     "ParameterMode",

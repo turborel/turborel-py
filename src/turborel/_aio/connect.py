@@ -18,7 +18,6 @@ from turborel._aio.client import AsyncClient
 from turborel._aio.streams import AsyncStream
 from turborel._client.connect import in_the_clear
 from turborel._errors import Error, OperationalError, connection_failure
-from turborel._session.capabilities import APPLICATION, Offer
 from turborel._settings import failover
 from turborel._settings.options import invalid
 from turborel._settings.values import LoadBalance, TargetRole, TlsMode
@@ -32,6 +31,7 @@ if TYPE_CHECKING:
     import ssl
 
     from turborel._auth.mechanisms import TlsChannel
+    from turborel._session.capabilities import Offer
     from turborel._settings.settings import Host, Settings
     from turborel._transport.target import Target
 
@@ -160,12 +160,9 @@ async def _attempt(settings: Settings, host: Host, target: Target) -> AsyncClien
     except Error:
         stream.close()
         raise
-    offer = Offer(database=settings.database, role=settings.role)
-    if settings.application_name is not None:
-        offer = offer.attribute(APPLICATION, settings.application_name)
-    client = await logged_in(
-        target, stream, (settings.user, mechanism), timeouts, offer
-    )
+    who = (settings.user, mechanism)
+    offer = failover.offer_of(settings)
+    client = await logged_in(target, stream, who, timeouts, offer)
     if settings.target is not TargetRole.ANY:
         wanted = (
             failover.Role.READ_WRITE
@@ -193,6 +190,7 @@ async def connect(settings: Settings) -> AsyncClient:
     Raises:
         Error: As `Settings.connect` raises.
     """
+    failover.offer_of(settings).bounded()
     began = time.perf_counter()
     wait = 0.0
     while True:

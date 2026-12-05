@@ -24,9 +24,9 @@ from turborel._codec.replies import (
     Rows,
     Suspended,
 )
-from turborel._errors import connection_failure
+from turborel._errors import active_after, connection_failure
 from turborel._session.capabilities import COMPRESSION, QUERY_ATTRIBUTES
-from turborel._session.raising import ends_connection, raised
+from turborel._session.raising import abandons, ends_connection, raised
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,9 +135,13 @@ class Session:
         return self.lose(connection_failure(why))
 
     def failed(self, failure: Failure) -> DriverError:
-        """A failure the server sent, raised; the connection lost if it ends it."""
+        """A failure the server sent, raised; the connection lost if it ends it.
+
+        Lost too, closed by the client, of a server gone that keeps it
+        (`abandons`).
+        """
         error = raised(failure)
-        if ends_connection(failure):
+        if ends_connection(failure) or abandons(failure):
             self.lost = error
         return error
 
@@ -151,7 +155,7 @@ class Session:
                 self.told.position = reply.position
             self.told.completed = reply
         elif isinstance(reply, Error):
-            self.active, self.warning = reply.failure.active, None
+            self.active, self.warning = active_after(reply.failure), None
         elif isinstance(reply, Description):
             self.active, self.warning = True, None
         elif isinstance(reply, Rows | Suspended | LobData | LobCreated):

@@ -98,16 +98,18 @@ be reached, refuses the user or is not of the role asked is passed for
 the next. With none kept, the failure names each address and why, with
 SQLSTATE 08001, or 28000 if the last refused the user. A server whose
 database is held REFUSED refuses with 08T01, which is given at once,
-no next server tried, as it is not to be retried.
+no next server tried, as it is not to be retried. One answering TBS01,
+its database on a store a newer opener took, or TBR04, a member removed
+from its replica group, is passed for the next, as a server gone.
 
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with SQLSTATE
 08T02 until it is open. A round of the servers that kept none, one of
 them refusing so, is made again after a wait, while the wait ends
 within `connect_timeout` from the first round. Each wait is twice the
-one before, and at least as long as the round took, so a single server
-is reached once its database is open. With `connect_timeout=0`, no
-limit, no round is made again.
+one before, at least as long as the round took and at least a
+millisecond, so a single server is reached once its database is open.
+With `connect_timeout=0`, no limit, no round is made again.
 
 `target=read-write` keeps only a server that takes changes, a server
 alone or its group's primary; `target=read-only` only a replica that

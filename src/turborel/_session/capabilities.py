@@ -11,7 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Final
 
+from turborel._codec import tail
 from turborel._codec.compress import DEFAULT_THRESHOLD
+from turborel._errors import CONNECTION_FAILURE_SQLCODE, OperationalError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -44,6 +46,8 @@ DATABASE: Final = "database"
 """Says Hello may name its database, tail 21 (an extension)."""
 ROLE: Final = "role"
 """Says Hello and ChangeUser may name the role set, tail 22 (an extension)."""
+SCROLL: Final = "scroll"
+"""A cursor opened scrollable, tail 23, moved by a Fetch's tail 24 (an extension)."""
 
 ALL: Final = (
     NOTICES,
@@ -70,8 +74,12 @@ ALL: Final = (
     COLUMNS,
     DATABASE,
     ROLE,
+    SCROLL,
 )
 """Every capability of version 1, in the order Ready grants them."""
+
+UNABLE_TO_CONNECT: Final = "08001"
+"""SQLSTATE 08001: no connection made, as of attributes past their bounds."""
 
 APPLICATION: Final = "application"
 """The connection attribute a program's name goes by."""
@@ -108,3 +116,21 @@ class Offer:
     def attribute(self, name: str, value: str) -> Offer:
         """This offer, with the connection attribute `name` of `value`."""
         return replace(self, attributes=(*self.attributes, (name, value)))
+
+    def bounded(self) -> None:
+        """Nothing, if its attributes are within the protocol's bounds.
+
+        A connection opening with it checks this before it sends anything,
+        as the server would fail the connection of its Hello (RULES.md
+        D3532).
+
+        Raises:
+            OperationalError: SQLCODE -919, SQLSTATE 08001, if they are past
+                them.
+        """
+        if not tail.bounded(self.attributes):
+            raise OperationalError(
+                tail.unbounded("connection"),
+                sqlcode=CONNECTION_FAILURE_SQLCODE,
+                sqlstate=UNABLE_TO_CONNECT,
+            )

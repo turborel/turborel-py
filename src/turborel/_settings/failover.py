@@ -7,8 +7,9 @@ A server reached, logged in to and of the role the settings ask is
 kept; another is left and the next tried. With none kept, the failure
 says why each was not. A round that kept none, one host refusing as its
 database is opened again (SQLSTATE 08T02), is made again after a wait,
-each twice the one before and at least as long as the round took, while
-the wait ends within the connect timeout from the first round.
+each twice the one before, at least as long as the round took and at
+least a millisecond, while the wait ends within the connect timeout
+from the first round.
 [CLIENT TLS by mode] says how each uses TLS.
 """
 
@@ -69,6 +70,8 @@ NOT_TO_RETRY: Final = "08T01"
 REOPENING: Final = "08T02"
 """SQLSTATE 08T02: a login refused while the database is opened again in
 place, which passes once it is open."""
+LEAST_PAUSE: Final = 0.001
+"""The shortest wait, in seconds, before a round is made again (RULES.md D3530)."""
 INVALID_AUTHORIZATION: Final = "28000"
 """SQLSTATE 28000: credentials refused, or a channel binding that cannot be made."""
 ROLE_QUERY: Final = "SELECT ROLE FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_SELF = 'YES'"
@@ -238,6 +241,14 @@ def _opened(
     return target, stream, bound
 
 
+def offer_of(settings: Settings) -> Offer:
+    """What a connection by `settings` asks for: its database, role and name."""
+    offer = Offer(database=settings.database, role=settings.role)
+    if settings.application_name is not None:
+        offer = offer.attribute(APPLICATION, settings.application_name)
+    return offer
+
+
 def _attempt(settings: Settings, host: Host, target: Target) -> Connection:
     timeouts = Timeouts(connect=settings.connect_timeout, read=None)
     target, stream, bound = _opened(settings, target, timeouts.connect)
@@ -248,11 +259,12 @@ def _attempt(settings: Settings, host: Host, target: Target) -> Connection:
     except Error:
         stream.close()
         raise
-    offer = Offer(database=settings.database, role=settings.role)
-    if settings.application_name is not None:
-        offer = offer.attribute(APPLICATION, settings.application_name)
     connection = logged_in(
-        target, (stream, bound), (settings.user, mechanism), timeouts, offer
+        target,
+        (stream, bound),
+        (settings.user, mechanism),
+        timeouts,
+        offer_of(settings),
     )
     _of_role(settings, connection)
     return connection
@@ -297,8 +309,11 @@ def connect(settings: Settings) -> Connection:
     Raises:
         Error: As `Settings.connect` raises.
     """
-    # The finest clock: a round of a millisecond measured as none, as
-    # Windows' monotonic clock would, would leave every wait at none.
+    # Attributes past their bounds, as a name too long, refused before any
+    # connection is made (RULES.md D3532).
+    offer_of(settings).bounded()
+    # The finest clock, so a round's time is measured as it took, not as
+    # none, as Windows' monotonic clock would; `pause` keeps a floor too.
     began = time.perf_counter()
     wait = 0.0
     while True:
@@ -349,9 +364,10 @@ def pause(before: float, round_took: float) -> float:
 
     After a round that took `round_took` and the wait `before`: twice that
     wait, or the round's time if longer, so the rounds cost a server no
-    more than half the time.
+    more than half the time; at least `LEAST_PAUSE`, so a round a coarse
+    clock measured as none still waits, and the waits double from it.
     """
-    return max(before * 2, round_took)
+    return max(before * 2, round_took, LEAST_PAUSE)
 
 
 def again(

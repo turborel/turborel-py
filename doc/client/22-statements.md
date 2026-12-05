@@ -21,6 +21,9 @@ conn.execute(statement, values=()) -> Rowset | Complete
 conn.open_cursor(statement, values=(), rows=0, cursor=0) -> Batch
 conn.fetch(statement, rows=0, cursor=0) -> Batch
 conn.close_cursor(statement, cursor=0)
+conn.open_scrollable(statement, values=(), rows=0, cursor=0) -> Batch
+conn.fetch_scrolled(statement, to, rows=0, cursor=0) -> Batch
+Orientation.NEXT | PRIOR | FIRST | LAST | Orientation.absolute(j) | Orientation.relative(j)
 conn.describe(statement) -> Statement
 conn.describe_cursor(statement, cursor=0) -> tuple[Column, ...]
 conn.deallocate(statement)
@@ -51,7 +54,9 @@ one `Complete`. A failure of the connection is raised, not held.
 **Query attributes.** `set_query_attributes` takes pairs of a name and
 a value, which every later statement carries until they are set again,
 and which SQL reads by QUERY_ATTRIBUTE; it needs `query-attributes`
-unless the pairs are none.
+unless the pairs are none. At most 32 pairs, each name of 1 to 64 bytes
+and each value of at most 1024, are taken; more are refused, nothing
+sent, the connection kept.
 
 **Prepared statements.** `prepare` prepares `sql`, its dynamic
 parameters written `?`, under the connection's next statement number.
@@ -80,6 +85,20 @@ the cursor before its end. Each gives a `Batch`, its `rows` and whether
 `more` are left; the cursor closes itself when its last row is read. A
 cursor's number is 0 unless `cursor` gives another, which needs
 `cursors`; with it, several cursors of one statement are open at once.
+
+**Scrollable cursors.** Granted `scroll` *(extension)*, which connecting
+asks for, `open_scrollable` opens a query's cursor scrollable and takes
+its first `rows`, and `fetch_scrolled` moves it by an `Orientation`
+first: `NEXT`, `PRIOR`, `FIRST`, `LAST`, `absolute(j)`, the `j`th row,
+from the last if `j` is negative, or `relative(j)`, `j` rows on, or back
+if `j` is negative. The row it moves to is the first it gives, each
+after it the next. A move before the first row or after the last gives
+none, `more` false, and leaves the cursor there. A scrollable cursor is
+read-only and stays open past its last row, until `close_cursor` closes
+it or its transaction ends; under autocommit, with `fetch-ends`, its
+close ends the transaction. A failed move leaves the cursor where it
+was; a move other than NEXT of a cursor not opened scrollable fails
+with SQLSTATE 42000, the cursor open as it was.
 
 **Describing.** `describe` gives a statement's parameters and columns
 as the server has them now; `describe_cursor` an open cursor's columns.
@@ -124,7 +143,9 @@ Without `conditions` a statement's conditions come as notices, with
 | Condition | SQLCODE, SQLSTATE |
 |---|---|
 | The statement's failure, as the server gave it | the server's |
-| `query_many`, a numbered cursor, `describe`, `describe_cursor` or query attributes without their capability, before anything is sent | -919, 08006 |
+| `query_many`, a numbered cursor, `describe`, `describe_cursor`, query attributes, `open_scrollable` or a move other than NEXT without their capability, before anything is sent | -919, 08006 |
+| Query attributes past the protocol's bounds, more than 32, a name not of 1 to 64 bytes or a value of more than 1024, nothing sent | -919, 08006 |
+| A move other than NEXT of a cursor not opened scrollable, the cursor open as it was | the server's, 42000 |
 | A cursor not open fetched, closed or described; one open opened again, or its statement deallocated or prepared again | the server's, 24000 |
 | A statement deallocated, or of no such number | the server's, 26000 |
 | A value of a type the protocol cannot carry | -301, 22000 |
@@ -151,6 +172,24 @@ conn.deallocate(statement)
 ```text
 (Column(name=None, data_type=ExactType(precision=1, scale=0), not_null=False, declared=Declared(name='NUMERIC', written='NUMERIC(1,0)')),)
 Batch(rows=[(2,), (3,)], more=False)
+```
+
+```python
+from turborel.client import Orientation
+
+steps = conn.prepare("VALUES 10, 20, 30, 40")
+print(conn.open_scrollable(steps, rows=1))
+print(conn.fetch_scrolled(steps, Orientation.LAST, rows=1))
+print(conn.fetch_scrolled(steps, Orientation.relative(-2), rows=2))
+print(conn.fetch_scrolled(steps, Orientation.absolute(9), rows=1))
+conn.close_cursor(steps)
+```
+
+```text
+Batch(rows=[(10,)], more=True)
+Batch(rows=[(40,)], more=True)
+Batch(rows=[(20,), (30,)], more=True)
+Batch(rows=[], more=False)
 ```
 
 ```python

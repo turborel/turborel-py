@@ -3,7 +3,8 @@
 The same objects as PEP 249's, in `turborel`: `connect`, a connection
 and its cursors, the same exceptions, type objects and constructors;
 each method that waits on the server is a coroutine, run by the same
-requests as the blocking interface's, each step awaited. A connection
+requests as the blocking interface's, each step awaited, scrollable
+cursors as the blocking interface's too. A connection
 begins a transaction with its first statement and ends it by `commit`
 or `rollback`; one closed with a transaction active rolls it back.
 """
@@ -16,6 +17,7 @@ from turborel._aio.connect import connect as connect_settings
 from turborel._api import calls
 from turborel._api.dbapi import KEPT_STATEMENTS, STATEMENT_GONE, Statements, options_of
 from turborel._api.results import ARRAYSIZE, Results, parameters_of
+from turborel._api.scrolled import AsyncScrolled, forward_only
 from turborel._api.types import (
     BINARY,
     DATETIME,
@@ -44,7 +46,9 @@ from turborel._errors import (
     misuse,
 )
 from turborel._pipeline.pipelines import Execute
+from turborel._session.capabilities import CURSORS, SCROLL
 from turborel._settings.settings import Settings
+from turborel._statements.queries import Rowset
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Sequence
@@ -95,6 +99,7 @@ class Connection:
         """The asyncio interface's connection over `client`."""
         self._client: AsyncClient | None = client
         self._statements = Statements()
+        self._cursors = 0
 
     async def __aenter__(self) -> Self:
         """The connection."""
@@ -144,9 +149,16 @@ class Connection:
         """Whether a transaction is active, as the server last said."""
         return self.client.in_transaction
 
-    def cursor(self) -> Cursor:
-        """A new cursor of this connection."""
-        return Cursor(self, self.client)
+    def cursor(self, *, scrollable: bool = False) -> Cursor:
+        """A new cursor, forward-only unless `scrollable`, as the blocking one's."""
+        client = self.client
+        if not scrollable:
+            return Cursor(self, client)
+        number = 0
+        if CURSORS in client.granted:
+            self._cursors += 1
+            number = self._cursors
+        return Cursor(self, client, scroll=number)
 
     async def commit(self) -> None:
         """Commit the transaction, if one is active."""
@@ -191,6 +203,21 @@ class Connection:
             self._statements.forget(sql)
             return await self.client.execute(await self._prepared(sql), values)
 
+    async def _scrolled(
+        self, sql: str, values: tuple[object, ...], number: int
+    ) -> AsyncScrolled:
+        statement = await self._prepared(sql)
+        try:
+            scrolled = AsyncScrolled(self.client, (statement, number))
+            await scrolled.open(values)
+        except ProgrammingError as e:
+            if e.sqlstate != STATEMENT_GONE:
+                raise
+            self._statements.forget(sql)
+            scrolled = AsyncScrolled(self.client, (await self._prepared(sql), number))
+            await scrolled.open(values)
+        return scrolled
+
     async def _call(
         self, sql: str, values: tuple[object, ...]
     ) -> tuple[Statement, Outcome]:
@@ -222,12 +249,17 @@ class Connection:
 class Cursor:
     """A cursor of the asyncio interface: a statement run, its rows fetched in order."""
 
-    def __init__(self, connection: Connection, client: AsyncClient) -> None:
-        """A cursor of `connection`, over its `client`."""
+    def __init__(
+        self, connection: Connection, client: AsyncClient, scroll: int | None = None
+    ) -> None:
+        """A cursor of `connection`, over its `client`; scrollable, of a number."""
         self.connection = connection
         self._client: AsyncClient | None = client
         self._results = Results()
         self.arraysize = ARRAYSIZE
+        self._scroll = scroll
+        """The number of its scrollable cursor on the server; None, forward-only."""
+        self._scrolled: AsyncScrolled | None = None
 
     async def __aenter__(self) -> Self:
         """The cursor."""
@@ -284,6 +316,16 @@ class Cursor:
         """Run `operation`, each `?` of it a value of `parameters`, in order."""
         client = self._open()
         values = parameters_of(parameters)
+        await self._unscroll()
+        if self._scroll is not None and SCROLL in client.granted:
+            statement = await self.connection._prepared(operation)  # noqa: SLF001
+            if statement.columns:
+                self._scrolled = await self.connection._scrolled(  # noqa: SLF001
+                    operation, values or (), self._scroll
+                )
+                self._results.take(Rowset(statement.columns, []))
+                self._results.rowcount = -1
+                return self
         if not values:
             outcome = await client.query(operation)
         else:
@@ -296,6 +338,7 @@ class Cursor:
     ) -> tuple[object, ...]:
         """Call `procname` with a value for each argument, as the blocking cursor's."""
         self._open()
+        await self._unscroll()
         values = parameters_of(parameters) or ()
         sql = calls.call_text(procname, len(values))
         statement, outcome = await self.connection._call(sql, values)  # noqa: SLF001
@@ -308,6 +351,7 @@ class Cursor:
     ) -> Self:
         """Run `operation` for each set of values, one pipeline, to a failure."""
         self._open()
+        await self._unscroll()
         sets = [parameters_of(p) or () for p in seq_of_parameters]
         if not sets:
             self._results.counted([])
@@ -315,19 +359,58 @@ class Cursor:
         self._results.counted(await self.connection._execute_many(operation, sets))  # noqa: SLF001
         return self
 
+    async def _unscroll(self) -> None:
+        """Close its scrollable cursor on the server, if one is open."""
+        scrolled, self._scrolled = self._scrolled, None
+        if scrolled is not None:
+            await scrolled.close()
+
+    @property
+    def rownumber(self) -> int | None:
+        """The index of the row the next fetch gives, from 0; None if unknown."""
+        if self._scrolled is not None:
+            return self._scrolled.at
+        return self._results.at if self._results.queried else None
+
+    async def scroll(self, value: int, mode: str = "relative") -> None:
+        """Move to a row, as the blocking cursor's `scroll` moves.
+
+        Raises:
+            NotSupportedError: SQLSTATE 0A000, of a forward-only cursor.
+            IndexError: Of a row before the first or after the last.
+            InterfaceError: SQLSTATE TB910, of a closed cursor, no query, or
+                a mode PEP 249 has not.
+            Error: The server's failure, or the connection's.
+        """
+        self._open()
+        if self._scroll is None:
+            raise forward_only()
+        if self._scrolled is not None:
+            await self._scrolled.scroll(value, mode)
+        else:
+            self._results.scroll(value, mode)
+
     async def fetchone(self) -> tuple[object, ...] | None:
         """The next row, or None at the end."""
         self._open()
+        if self._scrolled is not None:
+            found = await self._scrolled.fetch(1)
+            return found[0] if found else None
         return self._results.fetchone()
 
     async def fetchmany(self, size: int | None = None) -> list[tuple[object, ...]]:
         """The next `size` rows, `arraysize` by default."""
         self._open()
-        return self._results.fetch(self.arraysize if size is None else size)
+        wanted = self.arraysize if size is None else size
+        if self._scrolled is not None:
+            return await self._scrolled.fetch(wanted)
+        return self._results.fetch(wanted)
 
     async def fetchall(self) -> list[tuple[object, ...]]:
         """The rest of the rows."""
         self._open()
+        if self._scrolled is not None:
+            return await self._scrolled.fetch(None)
         return self._results.fetch(None)
 
     def setinputsizes(self, sizes: object) -> None:
@@ -337,8 +420,10 @@ class Cursor:
         """Nothing: every value is read whole."""
 
     async def close(self) -> None:
-        """Close it."""
-        self._client = None
+        """Close it, and its scrollable cursor on the server; again, nothing."""
+        if self._client is not None and not self.connection.closed:
+            await self._unscroll()
+        self._client, self._scrolled = None, None
         self._results = Results()
 
 

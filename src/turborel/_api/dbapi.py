@@ -9,7 +9,10 @@ with its first statement, as Turborel does, and ends it by `commit` or
 once, the connection keeping its statements by text, and executing it
 with the values, each `?` one; without parameters, as a direct
 statement. `executemany` executes once for each set of values, in one
-pipeline that stops at the first failure, those after it undone.
+pipeline that stops at the first failure, those after it undone. A
+cursor made by `cursor(scrollable=True)` moves by PEP 249's `scroll`,
+over a cursor the server holds open scrollable where it grants `scroll`
+(`turborel._api.scrolled`).
 Everything the standard API has no place for
 is the low-level client's, reached by the connection's `client`.
 """
@@ -21,6 +24,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 from turborel._api import calls
 from turborel._api.results import ARRAYSIZE, Results, parameters_of
+from turborel._api.scrolled import Scrolled, forward_only
 from turborel._errors import (
     DatabaseError,
     DataError,
@@ -35,8 +39,10 @@ from turborel._errors import (
     misuse,
 )
 from turborel._pipeline.pipelines import OnError
+from turborel._session.capabilities import CURSORS, SCROLL
 from turborel._settings.options import Options
 from turborel._settings.settings import Settings
+from turborel._statements.queries import Rowset
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -126,6 +132,7 @@ class Connection:
         """The standard API's connection over `client`."""
         self._client: Client | None = client
         self._statements = Statements()
+        self._cursors = 0
 
     def __enter__(self) -> Self:
         """The connection."""
@@ -175,13 +182,25 @@ class Connection:
         """Whether a transaction is active, as the server last said."""
         return self.client.in_transaction
 
-    def cursor(self) -> Cursor:
-        """A new cursor of this connection.
+    def cursor(self, *, scrollable: bool = False) -> Cursor:
+        """A new cursor of this connection, forward-only unless `scrollable`.
+
+        A scrollable cursor's `scroll` moves it by PEP 249's modes. Granted
+        `scroll`, it runs a query by opening its cursor scrollable on the
+        server, which keeps the rows; else it holds the rows itself, as a
+        forward-only cursor does.
 
         Raises:
             InterfaceError: SQLSTATE TB910, once the connection is closed.
         """
-        return Cursor(self, self.client)
+        client = self.client
+        if not scrollable:
+            return Cursor(self, client)
+        number = 0
+        if CURSORS in client.granted:
+            self._cursors += 1
+            number = self._cursors
+        return Cursor(self, client, scroll=number)
 
     def commit(self) -> None:
         """Commit the transaction, if one is active.
@@ -235,6 +254,17 @@ class Connection:
             self._statements.forget(sql)
             return self.client.execute(self._prepared(sql), values)
 
+    def _scrolled(self, sql: str, values: tuple[object, ...], number: int) -> Scrolled:
+        statement = self._prepared(sql)
+        try:
+            return Scrolled(self.client, (statement, number), values)
+        except ProgrammingError as e:
+            if e.sqlstate != STATEMENT_GONE:
+                raise
+            # Gone with a reset of the session: prepared again, once.
+            self._statements.forget(sql)
+            return Scrolled(self.client, (self._prepared(sql), number), values)
+
     def _call(self, sql: str, values: tuple[object, ...]) -> tuple[Statement, Outcome]:
         statement = self._prepared(sql)
         try:
@@ -267,12 +297,17 @@ class Connection:
 class Cursor:
     """A cursor of the standard API: a statement run, its rows fetched in order."""
 
-    def __init__(self, connection: Connection, client: Client) -> None:
-        """A cursor of `connection`, over its `client`."""
+    def __init__(
+        self, connection: Connection, client: Client, scroll: int | None = None
+    ) -> None:
+        """A cursor of `connection`, over its `client`; scrollable, of a number."""
         self.connection = connection
         self._client: Client | None = client
         self._results = Results()
         self.arraysize = ARRAYSIZE
+        self._scroll = scroll
+        """The number of its scrollable cursor on the server; None, forward-only."""
+        self._scrolled: Scrolled | None = None
 
     def __enter__(self) -> Self:
         """The cursor."""
@@ -335,12 +370,54 @@ class Cursor:
         """
         self._open()
         values = parameters_of(parameters)
+        self._unscroll()
+        if self._scroll is not None and SCROLL in self._open().granted:
+            statement = self.connection._prepared(operation)  # noqa: SLF001
+            if statement.columns:
+                number = self._scroll
+                self._scrolled = self.connection._scrolled(  # noqa: SLF001
+                    operation, values or (), number
+                )
+                self._results.take(Rowset(statement.columns, []))
+                self._results.rowcount = -1
+                return self
         if not values:
             outcome = self._open().query(operation)
         else:
             outcome = self.connection._execute(operation, values)  # noqa: SLF001
         self._results.take(outcome)
         return self
+
+    def _unscroll(self) -> None:
+        """Close its scrollable cursor on the server, if one is open."""
+        scrolled, self._scrolled = self._scrolled, None
+        if scrolled is not None:
+            scrolled.close()
+
+    @property
+    def rownumber(self) -> int | None:
+        """The index of the row the next fetch gives, from 0; None if unknown."""
+        if self._scrolled is not None:
+            return self._scrolled.at
+        return self._results.at if self._results.queried else None
+
+    def scroll(self, value: int, mode: str = "relative") -> None:
+        """Move to a row: `value` on from the next, or row `value` if `mode='absolute'`.
+
+        Raises:
+            NotSupportedError: SQLSTATE 0A000, of a forward-only cursor.
+            IndexError: Of a row before the first or after the last.
+            InterfaceError: SQLSTATE TB910, of a closed cursor, no query, or
+                a mode PEP 249 has not.
+            Error: The server's failure, or the connection's.
+        """
+        self._open()
+        if self._scroll is None:
+            raise forward_only()
+        if self._scrolled is not None:
+            self._scrolled.scroll(value, mode)
+        else:
+            self._results.scroll(value, mode)
 
     def callproc(
         self, procname: str, parameters: Sequence[object] | None = None
@@ -357,6 +434,7 @@ class Cursor:
             Error: The call's failure.
         """
         self._open()
+        self._unscroll()
         values = parameters_of(parameters) or ()
         sql = calls.call_text(procname, len(values))
         statement, outcome = self.connection._call(sql, values)  # noqa: SLF001
@@ -374,6 +452,7 @@ class Cursor:
                 before it kept in the transaction.
         """
         self._open()
+        self._unscroll()
         sets = [parameters_of(p) or () for p in seq_of_parameters]
         if not sets:
             self._results.counted([])
@@ -389,16 +468,24 @@ class Cursor:
             InterfaceError: SQLSTATE TB910, if the last statement was no query.
         """
         self._open()
+        if self._scrolled is not None:
+            found = self._scrolled.fetch(1)
+            return found[0] if found else None
         return self._results.fetchone()
 
     def fetchmany(self, size: int | None = None) -> list[tuple[object, ...]]:
         """The next `size` rows, `arraysize` by default; fewer at the end."""
         self._open()
-        return self._results.fetch(self.arraysize if size is None else size)
+        wanted = self.arraysize if size is None else size
+        if self._scrolled is not None:
+            return self._scrolled.fetch(wanted)
+        return self._results.fetch(wanted)
 
     def fetchall(self) -> list[tuple[object, ...]]:
         """The rest of the rows."""
         self._open()
+        if self._scrolled is not None:
+            return self._scrolled.fetch(None)
         return self._results.fetch(None)
 
     def setinputsizes(self, sizes: object) -> None:
@@ -408,6 +495,8 @@ class Cursor:
         """Nothing: every value is read whole."""
 
     def close(self) -> None:
-        """Close it; closing it again does nothing."""
-        self._client = None
+        """Close it, and its scrollable cursor on the server; again, nothing."""
+        if self._client is not None and not self.connection.closed:
+            self._unscroll()
+        self._client, self._scrolled = None, None
         self._results = Results()

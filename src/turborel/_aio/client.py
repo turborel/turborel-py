@@ -2,7 +2,8 @@
 
 It runs the low-level client's own requests, the same steps the
 blocking connection runs, each awaited: statements, prepared statements,
-pipelines, Ping, Reset; and ends the session by Terminate.
+cursors forward-only or scrollable, pipelines, Ping, Reset; and ends the
+session by Terminate.
 """
 
 from __future__ import annotations
@@ -23,9 +24,10 @@ if TYPE_CHECKING:
 
     from turborel._aio.streams import AsyncStream
     from turborel._auth.mechanisms import Mechanism
+    from turborel._codec.orientation import Orientation
     from turborel._session.capabilities import Offer
     from turborel._session.ops import Steps
-    from turborel._statements.prepared import Statement
+    from turborel._statements.prepared import Batch, Statement
     from turborel._statements.queries import Outcome
     from turborel._transport.target import Target
 
@@ -126,6 +128,51 @@ class AsyncClient:
     async def execute(self, statement: Statement, values: Sequence[object]) -> Outcome:
         """Execute `statement` with `values`."""
         return await self._run(prepared.execute(self._session, statement, values))
+
+    async def open_cursor(
+        self,
+        statement: Statement,
+        values: Sequence[object] = (),
+        rows: int = 0,
+        cursor: int = 0,
+    ) -> Batch:
+        """Open a query's cursor, as the blocking connection's `open_cursor`."""
+        steps = prepared.open_cursor(self._session, (statement, cursor), values, rows)
+        return await self._run(steps)
+
+    async def fetch(
+        self, statement: Statement, rows: int = 0, cursor: int = 0
+    ) -> Batch:
+        """The next `rows` rows of an open cursor; 0 for all."""
+        return await self._run(prepared.fetch(self._session, (statement, cursor), rows))
+
+    async def close_cursor(self, statement: Statement, cursor: int = 0) -> None:
+        """Close an open cursor."""
+        await self._run(prepared.close(self._session, (statement, cursor)))
+
+    async def open_scrollable(
+        self,
+        statement: Statement,
+        values: Sequence[object] = (),
+        rows: int = 0,
+        cursor: int = 0,
+    ) -> Batch:
+        """Open a query's cursor scrollable, as the blocking `open_scrollable`."""
+        steps = prepared.open_cursor(
+            self._session, (statement, cursor), values, rows, scroll=True
+        )
+        return await self._run(steps)
+
+    async def fetch_scrolled(
+        self,
+        statement: Statement,
+        to: Orientation,
+        rows: int = 0,
+        cursor: int = 0,
+    ) -> Batch:
+        """A scrollable cursor moved by `to`, then at most `rows` rows."""
+        steps = prepared.fetch(self._session, (statement, cursor), rows, to)
+        return await self._run(steps)
 
     async def deallocate(self, statement: Statement) -> None:
         """Destroy a prepared statement."""

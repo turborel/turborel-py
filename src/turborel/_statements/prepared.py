@@ -17,8 +17,9 @@ from typing import TYPE_CHECKING
 
 from turborel._codec import requests
 from turborel._codec.called import CalledParameter, ParameterMode
+from turborel._codec.orientation import Orientation
 from turborel._codec.replies import Complete, Description, Error, Prepared
-from turborel._session.capabilities import CURSORS, DESCRIBE, FETCH_ENDS
+from turborel._session.capabilities import CURSORS, DESCRIBE, FETCH_ENDS, SCROLL
 from turborel._session.ops import Send, receive
 from turborel._statements.queries import Rowset, rows
 
@@ -109,6 +110,8 @@ def _execute(
     cursor: tuple[Statement, int, bool],
     values: Sequence[object],
     rows_now: int,
+    *,
+    scroll: bool = False,
 ) -> Send:
     """An Execute of the statement's cursor, ending the transaction if `ends`."""
     statement, number, ends = cursor
@@ -119,6 +122,7 @@ def _execute(
         ends=ends,
         attributes=session.told.query_attributes(),
         cursor=number,
+        scroll=scroll,
     )
     return Send(sent.encode())
 
@@ -151,25 +155,45 @@ def open_cursor(
     cursor: tuple[Statement, int],
     values: Sequence[object],
     rows_now: int,
+    *,
+    scroll: bool = False,
 ) -> Steps[Batch]:
-    """A query's cursor opened, its first `rows_now` rows (0 for all)."""
+    """A query's cursor opened, scrollable if `scroll`, its first `rows_now` rows.
+
+    0 rows is all of them. A scrollable cursor needs `scroll`; it stays
+    open past its last row, until it is closed or its transaction ends.
+    """
     statement, number = cursor
     session.needs(CURSORS, ok=number == 0)
+    session.needs(SCROLL, ok=not scroll)
     # Under autocommit a cursor ends its transaction as it ends, with
-    # `fetch-ends`; without, the transaction is left to the program.
+    # `fetch-ends`, a scrollable one at its Close alone; without, the
+    # transaction is left to the program.
     ends = session.autocommit and FETCH_ENDS in session.told.granted
-    yield _execute(session, (statement, number, ends), values, rows_now)
+    sent = _execute(session, (statement, number, ends), values, rows_now, scroll=scroll)
+    yield sent
     found, more = yield from rows(session)
     return Batch(found, more)
 
 
 def fetch(
-    session: Session, cursor: tuple[Statement, int], rows_now: int
+    session: Session,
+    cursor: tuple[Statement, int],
+    rows_now: int,
+    to: Orientation = Orientation.NEXT,
 ) -> Steps[Batch]:
-    """At most `rows_now` more rows of an open cursor (0 for all)."""
+    """At most `rows_now` rows of an open cursor (0 for all), moved by `to` first.
+
+    A move other than NEXT needs `scroll` and a scrollable cursor; the row
+    moved to is the first given.
+    """
     statement, number = cursor
     session.needs(CURSORS, ok=number == 0)
-    yield Send(requests.Fetch(statement.number, rows=rows_now, cursor=number).encode())
+    session.needs(SCROLL, ok=to == Orientation.NEXT)
+    sent = requests.Fetch(
+        statement.number, rows=rows_now, cursor=number, orientation=to
+    )
+    yield Send(sent.encode())
     found, more = yield from rows(session)
     return Batch(found, more)
 

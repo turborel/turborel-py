@@ -87,15 +87,19 @@ weaker mode knowingly. It proves a password by SCRAM-SHA-256, bound by
 the server's certificate as `binding_for` gives: the `channel_binding`
 named, else `require` over TLS a verifying mode checks, else `prefer`; with none, the certificate `tls.certificate` names, presented
 with `tls.key`; else trust. It sends `application_name` as the
-connection attribute `application`, and asks every capability but
-compression. A server unreachable, refusing the user, or not of the
+connection attribute `application`, one longer than 1024 bytes refused
+with SQLSTATE 08001 before any connection, and asks every capability
+but compression. A server unreachable, refusing the user, or not of the
 role `target` asks is passed for the next; the first kept is given. A
 refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
-and no next server is tried. A round of the hosts that kept none, one
+and no next server is tried. A server answering SQLSTATE TBS01 or
+TBR04, which serves nothing until it is stopped, is passed for the next,
+as one gone. A round of the hosts that kept none, one
 refusing with SQLSTATE 08T02 as its database is opened again in place,
 is made again after a wait, while the wait ends within
 `connect_timeout` from the first round. Each wait is twice the one
-before, and at least as long as the round took; with
+before, at least as long as the round took and at least a millisecond;
+with
 `connect_timeout=0`, no limit, no round is made again.
 The connections one `Settings` makes share its `key_cache`.
 

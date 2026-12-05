@@ -82,7 +82,10 @@ connection. A named pipe is bounded only as it is opened.
 **What a connection asks for.** By default every capability but
 compression. `Offer.none()` asks for none, `compressed()` adds
 compression, and `attribute(name, value)` a connection attribute, which
-the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. Its
+the server shows in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. At most
+32 attributes, each name of 1 to 64 bytes and each value of at most
+1024, are taken; more refuse the connection with SQLSTATE 08001 before
+anything is sent. Its
 `database` names the database to open, of those the server serves,
 one it does not serve refused before the user is proved (08004); its
 `role` the role the session sets as it signs in, as SET ROLE would, a
@@ -127,6 +130,7 @@ connection of its own and waits for the server to close it.
 | A connection refused while its database is held REFUSED, not to be retried | -919, 08T01 |
 | A login refused while the database is opened again in place, after the rounds `connect_timeout` allows | -919, 08T02 |
 | A certificate held in memory, where the platform has no anonymous file of memory | -919, 08006 |
+| Connection attributes past the protocol's bounds, before anything is sent | -919, 08001 |
 | A statement cancelled | -920, TB920 |
 
 A failure of class 08 but 08003, or of class 28 at login, loses the

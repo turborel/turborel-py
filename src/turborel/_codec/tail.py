@@ -16,10 +16,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Final
 
+from turborel._codec.orientation import NEXT
 from turborel._errors import connection_failure
 
 if TYPE_CHECKING:
     from turborel._codec.fields import Reader, Writer
+    from turborel._codec.orientation import Orientation
 
 # The tags [PROTOCOL The tail].
 ATTRIBUTES: Final = 1
@@ -44,6 +46,10 @@ DECLARED: Final = 19
 CALLED: Final = 20
 DATABASE: Final = 21
 ROLE: Final = 22
+SCROLL: Final = 23
+"""An Execute that opens its cursor scrollable (an extension, RULES.md D3533)."""
+ORIENTATION: Final = 24
+"""Where a Fetch moves its scrollable cursor first (an extension, RULES.md D3533)."""
 
 DIAGNOSTICS: Final = frozenset(range(SEVERITY, CONSTRAINT + 1))
 """The tags of a failure's and a Notice's tail, 7 to 15."""
@@ -84,6 +90,28 @@ class Tail:
         return tag
 
 
+def bounded(attributes: Attributes) -> bool:
+    """Whether `attributes` are within a message's bounds (RULES.md D3532).
+
+    At most 32 of them, each name of 1 to 64 bytes and each value of at
+    most 1024, as the server fails the connection of any past them.
+    """
+    return len(attributes) <= MAX_ATTRIBUTES and all(
+        1 <= len(name.encode()) <= MAX_ATTRIBUTE_NAME
+        and len(value.encode()) <= MAX_ATTRIBUTE_VALUE
+        for name, value in attributes
+    )
+
+
+def unbounded(whose: str) -> str:
+    """The refusal of `whose` attributes past their bounds."""
+    return (
+        f"the {whose} attributes are past their bounds: at most {MAX_ATTRIBUTES}"
+        f" of them, each name of 1 to {MAX_ATTRIBUTE_NAME} bytes and each value"
+        f" of at most {MAX_ATTRIBUTE_VALUE} bytes"
+    )
+
+
 def write_attributes(w: Writer, attributes: Attributes) -> None:
     """Tag 1 and `attributes`, unless there are none.
 
@@ -95,22 +123,11 @@ def write_attributes(w: Writer, attributes: Attributes) -> None:
     """
     if not attributes:
         return
-    if len(attributes) > MAX_ATTRIBUTES:
-        msg = f"{len(attributes)} attributes are more than the {MAX_ATTRIBUTES} taken"
-        raise connection_failure(msg)
+    if not bounded(attributes):
+        raise connection_failure(unbounded("message's"))
     w.u8(ATTRIBUTES)
     w.u32(len(attributes))
     for name, value in attributes:
-        name_bytes, value_bytes = len(name.encode()), len(value.encode())
-        if (
-            not 1 <= name_bytes <= MAX_ATTRIBUTE_NAME
-            or value_bytes > MAX_ATTRIBUTE_VALUE
-        ):
-            msg = (
-                f"an attribute's name is 1 to {MAX_ATTRIBUTE_NAME} bytes"
-                f" and its value at most {MAX_ATTRIBUTE_VALUE}"
-            )
-            raise connection_failure(msg)
         w.string(name)
         w.string(value)
 
@@ -126,6 +143,16 @@ def write_number(w: Writer, tag: int, n: int) -> None:
     if n:
         w.u8(tag)
         w.u32(n)
+
+
+def write_orientation(w: Writer, tag: int, to: Orientation) -> None:
+    """`tag`, the orientation's byte and of ABSOLUTE and RELATIVE its J; NEXT, none."""
+    if to.kind == NEXT:
+        return
+    w.u8(tag)
+    w.u8(to.kind)
+    if to.counted:
+        w.i64(to.j)
 
 
 def write_text(w: Writer, tag: int, text: str | None) -> None:

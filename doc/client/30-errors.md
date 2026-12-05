@@ -52,7 +52,9 @@ not tell it.
 **A lost connection.** A failure of class 08 but 08003, credentials
 refused as the connection is made, or a failure of the stream loses the
 connection: every later call raises the same exception again, and
-`is_lost` is true.
+`is_lost` is true. So do TBS01 and TBR04, each of a server that serves
+nothing until it is stopped, the driver closing the connection itself
+([Appendix B](../appendix/b-errors.md)).
 
 **Warnings.** A warning is not raised: a statement that completes with
 one gives its SQLSTATE as `warning`, and its conditions as `conditions`

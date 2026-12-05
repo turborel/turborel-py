@@ -458,16 +458,14 @@ rule here, the rule is kept:
   left: the two there were, a change of user leaving no transaction
   active and an import's long CLOB field sent by a locator, turborel-client
   does as the page says from b40bd830.
-- Where turborel-client is inconsistent, every Turborel driver keeps one
-  rule, decided for all of them:
-  - Value tags 18 and 19, the server's stored form of a large object,
-    are refused as a value the client cannot take, SQLCODE -916 and
-    SQLSTATE TB916, its request failed alone and the connection kept,
-    as turborel-client fails any such value; turborel-protocol's reader
-    takes them.
-  - Attributes past their bounds are refused before anything is sent,
-    -919 and 08006, the connection kept; turborel-client sends them, and
-    the server fails the connection.
+- No value has tag 18 or 19, the large object types' tags (Turborel's
+  RULES.md D3531): the driver never sends either, and a reply holding
+  one fails the connection, -919 and 08006, as turborel-protocol refuses
+  it.
+- Attributes past their bounds are refused before anything is sent
+  (Turborel's RULES.md D3532): a connection's with SQLSTATE 08001, and
+  by settings before any server is tried; query attributes with 08006,
+  the connection kept.
 - Python's `ssl` exports no keying material, so SCRAM-SHA-256-PLUS
   binds by `tls-server-end-point`, the certificate the server presented,
   over TLS 1.2 and 1.3 alike, where turborel-client binds by
@@ -551,16 +549,17 @@ a plug-in's type has at most two parameters; a message carries at most
 32 attributes, each name 1 to 64 bytes and each value at most 1024; a
 JSON document nests at most 128 deep. Where turborel-protocol reads a
 value tag the page does not list, 5, 7, 10 and 12, the codec reads it as
-turborel-protocol does; 18 and 19, which it reads as the server's stored
-form of a large object, never sent, the codec refuses, as D8 says.
+turborel-protocol does; 18 and 19 are no value's, and fail the
+connection.
 
 What a program sends is checked before a byte is written, by the same
 bounds, so the server never has to refuse it: a number its field cannot
 hold is a `DataError` (SQLSTATE 22003), a value of no type the protocol
 carries a `DataError` (22000), parts nested past the bound a
-`NotSupportedError` (0A000), attributes past their bounds an
-`OperationalError` of SQLCODE -919 and SQLSTATE 08006, as the server
-would fail the connection with, the connection kept, and an argument of
+`NotSupportedError` (0A000), a connection's attributes past their
+bounds an `OperationalError` of SQLCODE -919 and SQLSTATE 08001, before
+any connection is made, query attributes past them one of 08006, the
+connection kept, and an argument of
 a request out of its field's range an `InterfaceError` (Turborel's
 TB910).
 

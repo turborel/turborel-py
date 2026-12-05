@@ -79,7 +79,10 @@ the key (1) is held by another row
 A connection exception, of SQLSTATE class 08 but 08003, ends the
 connection, as do credentials refused as it is made, and any failure of
 its stream: a server gone, a read that waits past its timeout, a reply
-that is malformed. The connection is then lost, `is_lost` is true,
+that is malformed. So do TBS01, a database on a store a newer opener
+took, and TBR04, a member removed from its replica group, each of a
+server that serves nothing until it is stopped: the driver closes the
+connection itself. The connection is then lost, `is_lost` is true,
 and every later call raises the same failure again. A method that needs
 a capability the server did not grant fails with SQLSTATE 08006 before
 it sends anything, and the connection goes on. So does a statement whose

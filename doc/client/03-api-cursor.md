@@ -16,6 +16,7 @@ cursor.fetchone() -> tuple | None
 cursor.fetchmany(size=cursor.arraysize) -> list[tuple]
 cursor.fetchall() -> list[tuple]
 for row in cursor: ...
+cursor.scroll(value, mode="relative") | cursor.rownumber
 cursor.description, cursor.rowcount, cursor.arraysize
 cursor.setinputsizes(sizes) | cursor.setoutputsize(size, column=None)
 cursor.close()
@@ -60,6 +61,27 @@ rest. A cursor iterates its rows. `setinputsizes` and `setoutputsize` do
 nothing: the server gives each parameter's type, and every value is read
 whole.
 
+**Scrolling.** A cursor is forward-only unless the connection made it
+by `cursor(scrollable=True)` ([Connection](02-api-connection.md)).
+`scroll(value)` moves a scrollable cursor `value` rows on from the row
+the next fetch gives, or back if `value` is negative; `scroll(value,
+mode="absolute")` to row `value`, the first row 0. The next fetch gives
+that row. A move before the first row or after the last raises
+`IndexError`. `rownumber` is the index of the row the next fetch gives,
+from 0, or None where the cursor is at no row.
+
+Granted `scroll` *(extension)*, which connecting asks for, a scrollable
+cursor runs a query by opening its cursor scrollable on the server,
+which keeps its rows, numbered apart from the connection's other
+cursors with `cursors`. A fetch moves it NEXT, and `scroll` moves it by
+ABSOLUTE and takes the row it moves to, so a move off the end is known
+at once and leaves the cursor at no row, `rownumber` None, until it
+scrolls to a row by `mode="absolute"`. `rowcount` is -1, as the rows are
+not counted. The cursor stays open past its last row, until the cursor
+runs another statement or closes, or its transaction ends. A server that
+grants no `scroll` runs the query as for a forward-only cursor, its rows
+read whole, and `scroll` moves over them.
+
 **Extensions.** `warning` is the SQLSTATE of the last statement's
 warning, of class 01; `last_generated` the identity values an INSERT
 generated, as SQL writes them; `parameters`, after `callproc`, each `?`
@@ -76,6 +98,9 @@ None after any other statement.
 | Parameters not a sequence, a mapping or a string | `InterfaceError`, -910, TB910 |
 | `callproc` of a name not a procedure's, or of a count of values not its arguments' | `InterfaceError`, -910, TB910 |
 | A fetch after a statement not a query | `InterfaceError`, -910, TB910 |
+| `scroll` of a forward-only cursor | `NotSupportedError`, -900, 0A000 |
+| `scroll` by a mode not `relative` or `absolute`, or `relative` from no row | `InterfaceError`, -910, TB910 |
+| `scroll` to a row before the first or after the last | `IndexError` |
 | The statement's failure | the server's |
 
 ## EXAMPLES
@@ -123,6 +148,35 @@ conn.close()
 ```text
 (42, 'done')
 [('INOUT', 1, 'NUMERIC(10,0)'), ('OUT', 2, 'CHARACTER VARYING(5)')]
+```
+
+```python
+conn = turborel.connect(
+    host="127.0.0.1", port=7422, user="ANN", tls_roots="/etc/turborel/ca.pem"
+)
+cursor = conn.cursor()
+cursor.execute("CREATE TABLE STEPS (N INTEGER)")
+cursor.execute("INSERT INTO STEPS VALUES (10), (20), (30), (40)")
+steps = conn.cursor(scrollable=True)
+steps.execute("SELECT N FROM STEPS ORDER BY N")
+print(steps.fetchone(), steps.rownumber)
+steps.scroll(1)
+print(steps.fetchone(), steps.rownumber)
+steps.scroll(0, mode="absolute")
+print(steps.fetchmany(2))
+try:
+    steps.scroll(9, mode="absolute")
+except IndexError as e:
+    print(e, steps.rownumber)
+conn.rollback()
+conn.close()
+```
+
+```text
+(10,) 1
+(30,) 3
+[(10,), (20,)]
+the cursor has no row 9 None
 ```
 
 ## SEE ALSO

@@ -53,10 +53,6 @@ _MOMENT_TAGS: Final = {
 }
 
 
-_STORED: Final = (18, 19)
-"""The value tags of the server's stored form of a large object, never sent."""
-
-
 def read_value(r: Reader) -> object:
     """The value `r` holds next, as Python holds it.
 
@@ -67,10 +63,11 @@ def read_value(r: Reader) -> object:
     tag = r.u8()
     read = _READERS.get(tag)
     if read is None:
+        # No value has tag 18 or 19, the large object types' tags, as a
+        # large object's value is tag 20 or 21: either fails the
+        # connection, as any tag of no value does (RULES.md D3531).
         msg = f"no value has tag {tag}"
-        # Tags 18 and 19, the server's stored form, are a value refused
-        # (RULES.md D8); another, a frame that cannot be read.
-        raise r.damaged(msg) if tag in _STORED else r.malformed(msg)
+        raise r.malformed(msg)
     return read(r)
 
 

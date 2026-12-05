@@ -239,3 +239,33 @@ def test_the_rules_of_each_statement() -> None:
     connector.made[-1].fail_terminate = True
     with pytest.raises(OperationalError, match="cannot end"):
         agent.terminate()
+
+
+def test_a_name_in_use_or_not_open_keeps_the_other_connections() -> None:
+    """Verifies: [CLIENT The SQL-agent] 08002 and 08003, the others kept.
+
+    CONNECT of a name in use is refused with 08002, and SET CONNECTION or
+    DISCONNECT of a name not open with 08003, "Connection exception:
+    connection does not exist" (Appendix A): neither ends or touches the
+    program's connections, the current one still current and running
+    what it is sent.
+    """
+    connector = Connector()
+    first = Fake("first", None)
+    agent = Agent(connector, cast("Connection", first))
+    agent.query("CONNECT TO 'db2' AS 'two'")
+    two = connector.made[-1]
+    for sql, sqlstate in (
+        ("CONNECT TO 'db3' AS 'two'", "08002"),
+        ("SET CONNECTION 'three'", "08003"),
+        ("DISCONNECT 'three'", "08003"),
+    ):
+        with pytest.raises(OperationalError) as refused:
+            agent.query(sql)
+        assert (refused.value.sqlstate, refused.value.sqlcode) == (sqlstate, -919)
+    assert (agent.current_name, two.ended, len(connector.made)) == ("TWO", False, 1)
+    agent.query("VALUES 1")
+    assert two.ran == ["VALUES 1"]
+    agent.query("SET CONNECTION DEFAULT")
+    assert agent.current_connection is cast("Connection", first)
+    assert not first.ended

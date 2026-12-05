@@ -1,0 +1,164 @@
+"""Tests of failures that tell the server's state: gone, rolled back, or going on."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+from tests.aio.test_aio import opened as opened_async
+from tests.kit import Peer, complete, error
+from tests.statements.test_statements import opened
+
+from turborel import (
+    Error,
+    InterfaceError,
+    InternalError,
+    OperationalError,
+)
+from turborel._aio import connect as aio_connect
+from turborel._codec.requests import QUERY
+from turborel._settings import failover
+from turborel.client import Settings
+
+GONE = ["TBS01", "TBR04"]
+"""A store's directory a newer opener took; a member removed from its group."""
+
+
+@pytest.mark.parametrize("sqlstate", GONE)
+def test_a_server_gone_is_left_at_once(sqlstate: str) -> None:
+    """Verifies: [PROTOCOL Errors and notices] TBS01 and TBR04, the server gone.
+
+    Its Error given whole, SQLCODE -917, and the connection closed by the
+    client without waiting for the server's end, which keeps it open:
+    nothing sent after, and every later call raises the same failure.
+    """
+    with Peer() as peer:
+        conn = opened(peer)
+        peer.reply(error(-917, sqlstate, "the database serves nothing"))
+        began = time.monotonic()
+        with pytest.raises(OperationalError) as gone:
+            conn.query("VALUES 1")
+        assert time.monotonic() - began < 0.5
+        assert (gone.value.sqlstate, gone.value.sqlcode, gone.value.message) == (
+            sqlstate,
+            -917,
+            "the database serves nothing",
+        )
+        assert conn.is_lost
+        with pytest.raises(OperationalError) as again:
+            conn.query("VALUES 2")
+        assert again.value is gone.value
+        assert peer.received()[0] == QUERY
+        peer.close()
+        assert peer.rest() == b""
+
+
+@pytest.mark.parametrize("sqlstate", GONE)
+def test_a_server_gone_is_left_for_asyncio(sqlstate: str) -> None:
+    """Verifies: [PROTOCOL Errors and notices] for asyncio, TBS01 and TBR04."""
+
+    async def main() -> None:
+        with Peer() as peer:
+            client = await opened_async(peer)
+            peer.reply(error(-917, sqlstate, "the database serves nothing"))
+            with pytest.raises(OperationalError) as gone:
+                await client.query("VALUES 1")
+            assert (gone.value.sqlstate, client.is_lost) == (sqlstate, True)
+            with pytest.raises(OperationalError):
+                await client.query("VALUES 2")
+            assert peer.received()[0] == QUERY
+            peer.close()
+            assert peer.rest() == b""
+
+    asyncio.run(main())
+
+
+@pytest.mark.parametrize("sqlstate", GONE)
+def test_a_server_gone_is_passed_for_the_next_host(
+    sqlstate: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verifies: [CLIENT Several servers] TBS01 and TBR04, the next host tried.
+
+    A server answering either as a connection is made is passed for the
+    next, blocking and for asyncio, and not tried again in that round.
+    """
+    tried: list[int] = []
+
+    def answer(target: object) -> str:
+        port = getattr(target, "port", 0)
+        tried.append(port)
+        if port == 7001:
+            raise OperationalError("serves nothing", sqlcode=-917, sqlstate=sqlstate)
+        return f"kept {port}"
+
+    def attempt(_: Settings, __: object, target: object) -> str:
+        return answer(target)
+
+    async def attempt_async(_: Settings, __: object, target: object) -> str:
+        return answer(target)
+
+    monkeypatch.setattr(failover, "_attempt", attempt)
+    monkeypatch.setattr(aio_connect, "_attempt", attempt_async)
+    uri = "turborel://ANN@127.0.0.1:7001,127.0.0.1:7002/?tls_mode=disable"
+    kept: list[object] = [failover.connect(Settings.from_uri(uri))]
+    kept.append(asyncio.run(aio_connect.connect(Settings.from_uri(uri))))
+    assert kept == ["kept 7002", "kept 7002"]
+    assert tried == [7001, 7002, 7001, 7002]
+
+
+KEPT = [
+    # SQLSTATE, the active flag sent, active after, the exception.
+    ("40000", True, False, OperationalError),
+    ("40001", False, False, OperationalError),
+    ("40002", False, False, OperationalError),
+    ("TB911", True, True, OperationalError),
+    ("TB918", True, True, OperationalError),
+    ("TB910", False, False, InterfaceError),
+    ("TB912", True, True, OperationalError),
+    ("TB914", False, False, OperationalError),
+    ("TB915", True, True, OperationalError),
+    ("TB916", False, False, OperationalError),
+    ("25000", True, True, InternalError),
+    ("25001", True, True, InternalError),
+    ("25006", False, False, InternalError),
+]
+
+
+@pytest.mark.parametrize(("sqlstate", "flag", "active", "kind"), KEPT)
+def test_a_failure_that_keeps_the_connection_is_given_whole(
+    sqlstate: str, *, flag: bool, active: bool, kind: type[Error]
+) -> None:
+    """Verifies: [PROTOCOL Errors and notices] class 40, TB911, TB918, TB91x, class 25.
+
+    Each given whole as the server sent it, never of class 08, the
+    connection kept and nothing run again: the next request sent is the
+    program's own. Class 40 ends the transaction, whatever the flag;
+    TB911 keeps it going; another as its active flag says. Blocking and
+    for asyncio alike.
+    """
+    told = error(-917, sqlstate, f"failed with {sqlstate}", active=flag)
+    with Peer() as peer:
+        conn = opened(peer)
+        peer.reply(told, complete())
+        with pytest.raises(kind) as failed:
+            conn.query("UPDATE T SET A = 1")
+        assert (failed.value.sqlstate, failed.value.message) == (
+            sqlstate,
+            f"failed with {sqlstate}",
+        )
+        assert (conn.is_lost, conn.in_transaction) == (False, active)
+        conn.query("VALUES 2")
+        assert peer.received()[1].startswith(b"\x12\x00\x00\x00UPDATE")
+        assert peer.received()[1].startswith(b"\x08\x00\x00\x00VALUES 2")
+
+    async def main() -> None:
+        with Peer() as peer:
+            client = await opened_async(peer)
+            peer.reply(told)
+            with pytest.raises(kind):
+                await client.query("UPDATE T SET A = 1")
+            assert (client.is_lost, client.in_transaction) == (False, active)
+            client.close()
+
+    asyncio.run(main())

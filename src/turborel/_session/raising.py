@@ -72,6 +72,10 @@ NO_CONNECTION: Final = "08003"
 """SQLSTATE 08003: a connection that does not exist, another than this."""
 INVALID_AUTHORIZATION: Final = "28"
 """SQLSTATE's class of credentials refused."""
+FENCED: Final = "TBS01"
+"""SQLSTATE TBS01: a database on a store a newer opener took, serving nothing."""
+REMOVED: Final = "TBR04"
+"""SQLSTATE TBR04: a member removed from its replica group, serving nothing."""
 
 
 def raised(failure: Failure) -> Error:
@@ -86,6 +90,18 @@ def raised(failure: Failure) -> Error:
         sqlstate=failure.sqlstate,
         failure=failure,
     )
+
+
+def abandons(failure: Failure) -> bool:
+    """Whether `failure` tells of a server gone, though it keeps the connection.
+
+    TBS01, a database on a store whose directory a newer opener took, and
+    TBR04, a member removed from its replica group: either serves
+    nothing, not even a read, until it is stopped. The driver closes the
+    connection itself and never sends to it again, as to a server gone;
+    with several servers, the next connection goes to another.
+    """
+    return failure.sqlstate in (FENCED, REMOVED)
 
 
 def ends_connection(failure: Failure) -> bool:

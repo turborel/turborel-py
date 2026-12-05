@@ -254,8 +254,6 @@ def test_a_value_that_cannot_be_read_fails_the_connection(data: bytes) -> None:
 @pytest.mark.parametrize(
     ("data", "sqlstate"),
     [
-        (bytes([18]), "TB916"),  # the server's stored form of a CLOB, never sent
-        (bytes([19]), "TB916"),
         (bytes([14, 2]), "TB916"),  # a truth value of 2
         (bytes([25]) + u32(2) + bytes([2, 0]), "TB916"),  # a JSON value of version 2
         (bytes([25]) + u32(2) + bytes([1, 99]), "TB916"),  # a node of no tag
@@ -267,11 +265,42 @@ def test_a_value_the_client_cannot_take_is_refused_alone(
     """Verifies: [PROTOCOL Values and fields] a value the client cannot take.
 
     Its request fails with the value's error, not of class 08: SQLCODE
-    -916, SQLSTATE TB916; tags 18 and 19 among them (RULES.md D8).
+    -916, SQLSTATE TB916.
     """
     with pytest.raises(OperationalError) as failure:
         read(data)
     assert (failure.value.sqlcode, failure.value.sqlstate) == (-916, sqlstate)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        bytes([18]) + bytes([0]) + u32(1) + b"a",  # a CLOB's tag, held whole
+        bytes([19]) + bytes([0]) + u32(1) + b"a",  # a BLOB's
+        bytes([18, 1]) + bytes(24),  # one a table keeps, by its id
+        bytes([19, 1]) + bytes(24),
+    ],
+)
+def test_no_value_has_a_large_object_type_s_tag(data: bytes) -> None:
+    """Verifies: [PROTOCOL Values] no value of tag 18 or 19, read or sent.
+
+    RULES.md D3531: tags 18 and 19 are the large object types', and a value
+    of either fails the connection, SQLCODE -919, SQLSTATE 08006, however
+    its body runs. A large object is sent by tag 20 held whole, or 21 a
+    locator, and no value the driver writes begins with 18 or 19; a value
+    of no type the protocol carries is refused before anything is sent.
+    """
+    with pytest.raises(OperationalError) as failure:
+        read(data)
+    assert (failure.value.sqlcode, failure.value.sqlstate) == (-919, "08006")
+    assert sent(LargeObject("text"))[0] == 20
+    assert sent(LargeObject(b"octets"))[0] == 20
+    assert sent(LobLocator(True, 7, 3, 0))[0] == 21  # noqa: FBT003
+    every = [None, True, 1, 1.5, "a", b"a", dt.date(2026, 1, 1), [1], (1,)]
+    assert all(sent(value)[0] not in (18, 19) for value in every)
+    with pytest.raises(DataError) as refused:
+        sent(object())
+    assert refused.value.sqlstate == "22000"
 
 
 def test_arrays_nest_16_deep() -> None:

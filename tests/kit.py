@@ -9,6 +9,7 @@ read for a second, then the socket closed.
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import struct
 import threading
@@ -137,7 +138,10 @@ class Peer:
         passes, and kept for `received`; then the socket closed [PROTOCOL
         The end of a connection].
         """
-        self._server.shutdown(socket.SHUT_WR)
+        # A client that closed first, as one refusing before it sends, has
+        # left nothing to shut down.
+        with contextlib.suppress(OSError):
+            self._server.shutdown(socket.SHUT_WR)
         self._ending = threading.Thread(target=self._drain, daemon=True)
         self._ending.start()
 

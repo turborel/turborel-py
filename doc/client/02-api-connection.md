@@ -9,7 +9,7 @@
 ## SYNOPSIS
 
 ```python
-conn.cursor() -> Cursor
+conn.cursor(scrollable=False) -> Cursor
 conn.commit()
 conn.rollback()
 conn.close()
@@ -30,6 +30,10 @@ session; a transaction still active is rolled back first, as PEP 249
 says, whatever the server's SESSION.COMMIT_AT_END. Closing a connection
 closed does nothing. As a context, a connection commits as its block
 ends, or of an exception does not, and closes.
+
+`cursor` makes a forward-only cursor, or with `scrollable=True` *(extension)* one
+whose `scroll` moves it to any row of its query
+([Cursor](03-api-cursor.md)).
 
 **Extensions.** `autocommit`, off by default, makes each statement its
 own transaction. `in_transaction` says whether one is active, as the

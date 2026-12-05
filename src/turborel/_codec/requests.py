@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Final
 from turborel._codec import tail
 from turborel._codec.fields import KEY_BYTES, Writer
 from turborel._codec.frames import encode_header
+from turborel._codec.orientation import Orientation
 from turborel._codec.values import write_row
 from turborel._errors import misuse
 
@@ -152,9 +153,11 @@ class Execute:
     ends: bool = False
     attributes: tail.Attributes = ()
     cursor: int = 0
+    scroll: bool = False
+    """Whether a query's cursor opens scrollable, with `scroll`."""
 
     def encode(self) -> bytes:
-        """Its frame: statement, values, rows, ends, tail 1 attributes, 3 cursor."""
+        """Its frame: statement, values, rows, ends, tail fields 1, 3 and 23."""
         w = Writer()
         w.u32(self.statement)
         write_row(w, self.values)
@@ -162,6 +165,7 @@ class Execute:
         w.flag(self.ends)
         tail.write_attributes(w, self.attributes)
         tail.write_number(w, tail.CURSOR, self.cursor)
+        tail.write_mark(w, tail.SCROLL, set_=self.scroll)
         return _framed(EXECUTE, w)
 
 
@@ -172,13 +176,16 @@ class Fetch:
     statement: int
     rows: int = 0
     cursor: int = 0
+    orientation: Orientation = Orientation.NEXT
+    """Where a scrollable cursor moves first, with `scroll`; NEXT, none written."""
 
     def encode(self) -> bytes:
-        """Its frame: statement, rows, tail 3 cursor."""
+        """Its frame: statement, rows, tail 3 cursor, 24 orientation."""
         w = Writer()
         w.u32(self.statement)
         w.u32(self.rows)
         tail.write_number(w, tail.CURSOR, self.cursor)
+        tail.write_orientation(w, tail.ORIENTATION, self.orientation)
         return _framed(FETCH, w)
 
 

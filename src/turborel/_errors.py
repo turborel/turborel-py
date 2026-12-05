@@ -86,7 +86,7 @@ class _Condition(Exception):  # noqa: N818  # PEP 249 names the subclasses.
     @property
     def transaction_active(self) -> bool | None:
         """Whether the session's transaction is active after it, if the server said."""
-        return None if self.failure is None else self.failure.active
+        return None if self.failure is None else active_after(self.failure)
 
     @property
     def diagnostics(self) -> Diagnostics | None:
@@ -233,3 +233,24 @@ for _exception in (
     NotSupportedError,
 ):
     _exception.__module__ = "turborel"
+
+
+ROLLED_BACK: Final = "40"
+"""SQLSTATE's class of a transaction rolled back."""
+CONFLICTED: Final = "TB911"
+"""SQLSTATE TB911: a conflict with another transaction, the statement undone."""
+
+
+def active_after(failure: Failure) -> bool:
+    """Whether a transaction is active after `failure`, as its Error said.
+
+    Of class 40, the transaction rolled back, none whatever the flag; of
+    TB911, a conflict with another transaction that undid the statement
+    alone, the transaction goes on. Neither is run again on the driver's
+    own.
+    """
+    if failure.sqlstate.startswith(ROLLED_BACK):
+        return False
+    if failure.sqlstate == CONFLICTED:
+        return True
+    return failure.active

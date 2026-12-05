@@ -102,7 +102,9 @@ def test_a_round_is_made_again_only_for_a_reopen_within_the_timeout() -> None:
 
     Only if a host refused with 08T02, by its SQLSTATE alone, and the wait
     ends within the connect timeout; never with no timeout, never for
-    another refusal. Each wait doubles, or is the round's time if longer.
+    another refusal. Each wait doubles, or is the round's time if longer,
+    and is never under a millisecond (RULES.md D3530), so a round a coarse
+    clock measured as none still waits and the waits double from there.
     """
     reopened = [failure("08004"), failure("08T02")]
     assert failover.again(reopened, 1.0, 1.0, 3.0)
@@ -111,6 +113,8 @@ def test_a_round_is_made_again_only_for_a_reopen_within_the_timeout() -> None:
     for other in ("08004", "08T01", "08006"):
         assert not failover.again([failure(other)], 0.0, 0.0, 1.0), other
     assert failover.pause(0.0, 0.003) == 0.003, "the round's time first"
+    assert failover.pause(0.0, 0.0) == failover.LEAST_PAUSE == 0.001, "never none"
+    assert failover.pause(0.001, 0.0) == 0.002, "doubled from the least"
     assert failover.pause(0.003, 0.001) == 0.006, "then doubled"
     assert failover.pause(0.006, 0.020) == 0.020, "or the round's, if longer"
 

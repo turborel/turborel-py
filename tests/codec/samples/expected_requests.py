@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Final
 from tests.codec.samples.expected_debug import REQUESTS as DEBUG
 
 from turborel._codec import requests as q
+from turborel._codec.orientation import Orientation
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -54,6 +55,11 @@ REQUESTS: Final[dict[str, Callable[[], bytes]]] = {
     ).encode(),
     "fetch": lambda: q.Fetch(1, rows=100).encode(),
     "fetch-cursor": lambda: q.Fetch(1, rows=0xFFFF_FFFF, cursor=7).encode(),
+    "execute-scroll": lambda: q.Execute(1, (), rows=10, scroll=True).encode(),
+    "fetch-prior": lambda: q.Fetch(1, rows=1, orientation=Orientation.PRIOR).encode(),
+    "fetch-absolute": lambda: q.Fetch(
+        1, rows=1, orientation=Orientation.absolute(-2)
+    ).encode(),
     "close": lambda: q.Close(1).encode(),
     "close-cursor": lambda: q.Close(1, cursor=7).encode(),
     "deallocate": lambda: q.Deallocate(0xFFFF_FFFF).encode(),

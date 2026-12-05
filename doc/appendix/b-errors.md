@@ -39,7 +39,7 @@ failure from another
 | 55 | object not in prerequisite state | `OperationalError` | |
 | 57 | operator intervention | `OperationalError` | |
 | 58 | system error | `OperationalError` | |
-| TB | Turborel's own, TB910 apart | `OperationalError` | |
+| TB | Turborel's own, TB910 apart | `OperationalError` | TBS01 and TBR04, closed by the driver |
 | TB910 | an interface used wrongly | `InterfaceError` | |
 | any other | | `DatabaseError` | |
 
@@ -53,13 +53,25 @@ place, as a replica's node starts, is deposed or takes over, fails with
 SQLSTATE 08T02, an `OperationalError`: the credentials were not
 refused, and the refusal passes once the database is open. The driver
 connects again on its own within `connect_timeout`
-([Settings](../client/26-settings.md)), each wait twice the one before;
+([Settings](../client/26-settings.md)), each wait twice the one before
+and at least a millisecond;
 with several servers the next is tried in each round, as after any
 failure. A refusal of 08T01 is not to be
 retried: it is given as the server told it, and no next server is
 tried. A server may refuse before it reads the Hello, as past
 SERVER.MAX_CONNECTIONS, with one Error, 08004, and close; the driver,
 its Hello unwritten, reads that Error and gives it.
+
+A server answering TBS01, its database on a store a newer opener took,
+or TBR04, a member removed from its replica group, serves nothing, not
+even a read, until it is stopped. The driver gives that failure whole,
+closes the connection without waiting for the server to end it, and
+never sends to it again; with several servers, the next connection goes
+to the next ([Settings](../client/26-settings.md)). A failure of class
+40 rolled the transaction back, and the driver takes it as ended; TB911
+undid the statement alone, the transaction going on. Neither is run
+again on the driver's own, nor any other failure: TB918, TB910 to TB916
+and class 25 are each given as the server sent it, the connection kept.
 
 A COMMIT in doubt fails with SQLCODE -922 and SQLSTATE 08007: whether
 the transaction was committed is unknown. The driver gives it as the
@@ -79,12 +91,17 @@ place ([Transactions](../user/05-transactions.md)).
 | 01T03 | | a notice before Ready: the user's default role, granted no more, passed over |
 | 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
 | 08T02 | -919 | a login refused while the database is opened again in place: connected again within the connect timeout |
+| TBS01 | -917 | a database on a store whose directory a newer opener took, serving nothing until it is stopped: the connection closed by the driver |
+| TBR04 | -917 | a member removed from its replica group, serving nothing until its server is stopped: the connection closed by the driver |
+| TB911 | -911 | a conflict with another transaction: the statement undone, the transaction going on |
+| TB918 | -918 | a memory budget, a buffer pool, EXECUTOR.MAX_ITERATIONS or a STATEMENT LIMIT spent: the statement failed |
 
 ## Raised by the driver
 
 | SQLSTATE | SQLCODE | Exception | When |
 |---|---|---|---|
-| 08006 | -919 | `OperationalError` | the server cannot be reached; a TLS handshake fails; a wait runs out; a reply is malformed, out of turn or too long; a capability not granted is needed; attributes past their bounds |
+| 08006 | -919 | `OperationalError` | the server cannot be reached; a TLS handshake fails; a wait runs out; a reply is malformed, out of turn or too long; a capability not granted is needed; query attributes past their bounds |
+| 08001 | -919 | `OperationalError` | connection attributes past their bounds, before anything is sent |
 | TB916 | -916 | `OperationalError` | a reply holds a value the driver cannot take; the connection goes on |
 | 28000 | -919 | `OperationalError` | a password, or SCRAM, would go over plain TCP |
 | 22000 | -301 | `DataError` | a value of a type the protocol cannot carry |

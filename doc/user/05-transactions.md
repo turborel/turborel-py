@@ -35,7 +35,11 @@ False
 
 A statement that fails leaves the transaction active, unless its
 failure rolled it back; the error's `transaction_active` says which
-([Errors and Diagnostics](10-errors.md)).
+([Errors and Diagnostics](10-errors.md)). A failure of class 40, as a
+serialization failure, 40001, rolled the transaction back, and
+`in_transaction` is false after it. TB911, a conflict with another
+transaction, undid the statement alone, and the transaction goes on.
+The driver runs neither again on its own: the program decides.
 
 A COMMIT in doubt fails with SQLCODE -922, SQLSTATE 08007, an
 `OperationalError`: the server cannot say whether the transaction was

@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
+from turborel._api.scrolled import target_of
 from turborel._api.types import TypeCode
 from turborel._codec.datatypes import BinaryType, CharacterType, ExactType, LobType
 from turborel._errors import misuse
@@ -105,6 +106,24 @@ class Results:
         """The next row, or None at the end."""
         found = self.fetch(1)
         return found[0] if found else None
+
+    def scroll(self, value: int, mode: str) -> None:
+        """Move to the row `value` by `mode` names, of the rows held.
+
+        Raises:
+            IndexError: Of a row before the first or after the last, the
+                position left as it was.
+            InterfaceError: SQLSTATE TB910, of no query, or a mode PEP 249
+                has not.
+        """
+        if not self.queried:
+            msg = "the cursor's last statement was no query: it has no rows to scroll"
+            raise misuse(msg)
+        target = target_of(self.at, value, mode)
+        if not 0 <= target < len(self.rows):
+            msg = f"the cursor has no row {target} of its {len(self.rows)}"
+            raise IndexError(msg)
+        self.at = target
 
 
 def parameters_of(parameters: Sequence[object] | None) -> tuple[object, ...] | None:

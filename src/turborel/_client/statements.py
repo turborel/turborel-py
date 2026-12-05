@@ -10,6 +10,8 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from turborel._client.core import Core
+from turborel._codec import tail
+from turborel._errors import connection_failure
 from turborel._pipeline.pipelines import Pipeline
 from turborel._session.capabilities import QUERY_ATTRIBUTES
 from turborel._statements import prepared, queries
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 
     from turborel._codec.composites import Column
     from turborel._codec.failures import Failure
+    from turborel._codec.orientation import Orientation
     from turborel._codec.replies import Complete, Timing
     from turborel._statements.prepared import Batch, Statement
     from turborel._statements.queries import Outcome, Ran, Sink
@@ -100,6 +103,51 @@ class Statements(Core):
         """
         return self._run(prepared.fetch(self._session, (statement, cursor), rows))
 
+    def open_scrollable(
+        self,
+        statement: Statement,
+        values: Sequence[object] = (),
+        rows: int = 0,
+        cursor: int = 0,
+    ) -> Batch:
+        """Open a query's cursor scrollable, and take its first `rows` rows.
+
+        It needs `scroll`, which connecting asks for (an extension). The
+        cursor is read-only, stays open past its last row until
+        `close_cursor` closes it or its transaction ends, and
+        `fetch_scrolled` moves it by any `Orientation`.
+
+        Raises:
+            OperationalError: SQLSTATE 08006, if `scroll` was not granted,
+                before anything is sent.
+            Error: The statement's failure, or the connection's.
+        """
+        steps = prepared.open_cursor(
+            self._session, (statement, cursor), values, rows, scroll=True
+        )
+        return self._run(steps)
+
+    def fetch_scrolled(
+        self,
+        statement: Statement,
+        to: Orientation,
+        rows: int = 0,
+        cursor: int = 0,
+    ) -> Batch:
+        """A scrollable cursor moved by `to`, then at most `rows` rows; 0 for all.
+
+        The row moved to is the first given, each after it the next. A move
+        before the first row or after the last gives none, `more` false,
+        and leaves the cursor there and open.
+
+        Raises:
+            OperationalError: SQLSTATE 08006, if `scroll` was not granted and
+                `to` is not NEXT, before anything is sent.
+            Error: SQLSTATE 42000 of a cursor not scrollable, the cursor
+                left open as it was; 24000 of one not open; the connection's.
+        """
+        return self._run(prepared.fetch(self._session, (statement, cursor), rows, to))
+
     def close_cursor(self, statement: Statement, cursor: int = 0) -> None:
         """Close an open cursor.
 
@@ -139,9 +187,13 @@ class Statements(Core):
 
         Raises:
             OperationalError: SQLSTATE 08006, if `query-attributes` was not
-                granted and `attributes` are some.
+                granted and `attributes` are some, or if they are past the
+                protocol's bounds (RULES.md D3532): nothing sent, the
+                connection kept.
         """
         self._session.needs(QUERY_ATTRIBUTES, ok=not attributes)
+        if not tail.bounded(attributes):
+            raise connection_failure(tail.unbounded("query"))
         self._session.told.attributes = tuple(attributes)
 
     @property

@@ -45,9 +45,9 @@ Tags 5, 7, 10 and 12 are read as tags 1, 6, 9 and 11 are, as
 turborel-protocol's reader takes them: CHARACTER VARYING as CHARACTER,
 BINARY VARYING as BINARY, TIME WITH TIME ZONE as TIME and TIMESTAMP WITH
 TIME ZONE as TIMESTAMP; the server writes them with the four tags of the
-table. Tags 18 and 19, the server's stored form of a large object, are
-refused as values the driver cannot take, SQLSTATE TB916, the
-connection kept.
+table. No value has tag 18 or 19, the large object types' tags, as a
+large object's value is tag 20 or 21. The driver never sends either, and
+a reply holding one fails the connection, SQLSTATE 08006.
 
 ## The bounds of each
 

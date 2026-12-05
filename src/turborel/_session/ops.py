@@ -33,7 +33,7 @@ from turborel._codec.replies import (
 from turborel._errors import Error as DriverError
 from turborel._errors import OperationalError, connection_failure
 from turborel._session.capabilities import CHANGE_USER, PING, RESET, ROLE
-from turborel._session.raising import raised
+from turborel._session.raising import ends_connection, raised
 
 if TYPE_CHECKING:
     from turborel._auth.mechanisms import Mechanism
@@ -203,9 +203,11 @@ def told_its_end(session: Session) -> bool:
 
     The server then ends the connection, so the client reads to its end
     [PROTOCOL The end of a connection]; a failure the client found itself,
-    as a malformed frame, has no end of the server's to read.
+    as a malformed frame, has no end of the server's to read, nor one the
+    client leaves as a server gone (`abandons`), which keeps it open.
     """
-    return getattr(session.lost, "failure", None) is not None
+    failure = getattr(session.lost, "failure", None)
+    return failure is not None and ends_connection(failure)
 
 
 def refused(frame: Frame, session: Session) -> DriverError | None:
@@ -223,8 +225,10 @@ def login(
 
     Raises:
         Error: The server's refusal, or the mechanism's; a reply out of turn
-            loses the connection.
+            loses the connection. SQLSTATE 08001 before anything is sent, of
+            attributes past their bounds.
     """
+    offer.bounded()
     hello = requests.Hello(
         user,
         mechanism.name,

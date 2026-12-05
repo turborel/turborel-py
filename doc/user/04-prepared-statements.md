@@ -93,6 +93,38 @@ conn.close_cursor(cheap, cursor=1)
 [('nut',), ('gear',)]
 ```
 
+## Scrollable cursors
+
+With the capability `scroll`, granted by default, `open_scrollable`
+opens a query's cursor scrollable, and `fetch_scrolled` moves it before
+it takes rows: `Orientation.NEXT`, `PRIOR`, `FIRST` and `LAST`,
+`Orientation.absolute(j)` to the `j`th row, from the last if `j` is
+negative, and `Orientation.relative(j)`, `j` rows on or back. The row it
+moves to is the first it gives. A move off either end gives no row and
+leaves the cursor open, until `close_cursor` closes it or its
+transaction ends.
+
+```python
+from turborel.client import Orientation
+
+conn.open_scrollable(cheap, (Decimal("100"),), rows=1)
+print(conn.fetch_scrolled(cheap, Orientation.LAST, rows=1).rows)
+print(conn.fetch_scrolled(cheap, Orientation.absolute(2), rows=2).rows)
+print(conn.fetch_scrolled(cheap, Orientation.PRIOR, rows=1).rows)
+print(conn.fetch_scrolled(cheap, Orientation.relative(5), rows=1).more)
+conn.close_cursor(cheap)
+```
+
+```text
+[('gear',)]
+[('nut',), ('gear',)]
+[('nut',)]
+False
+```
+
+A standard API cursor scrolls by PEP 249's `scroll`, made by
+`cursor(scrollable=True)` ([Cursor](../client/03-api-cursor.md)).
+
 ## Describing again
 
 With the capability `describe`, granted by default, `describe` asks the
