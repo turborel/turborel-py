@@ -44,8 +44,10 @@ Ping, Reset and change of user. Each exception class of the module is
 an attribute of the connection too.
 
 **Statements.** The connection keeps the statements its cursors
-prepared, 128 of them, by their text, the least used destroyed first; a
-statement a reset of the session took is prepared again, once.
+prepared, 128 of them, by their text, the least used destroyed first,
+so a program preparing a statement for each request never reaches
+SERVER.MAX_STATEMENTS; a statement a reset of the session took is
+prepared again, once.
 
 ## ERRORS
 

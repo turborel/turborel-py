@@ -19,6 +19,7 @@ from turborel._codec import requests
 from turborel._codec.called import CalledParameter, ParameterMode
 from turborel._codec.orientation import Orientation
 from turborel._codec.replies import Complete, Description, Error, Prepared
+from turborel._errors import Error as Failed
 from turborel._session.capabilities import CURSORS, DESCRIBE, FETCH_ENDS, SCROLL
 from turborel._session.ops import Send, receive
 from turborel._statements.queries import Rowset, rows
@@ -35,7 +36,7 @@ if TYPE_CHECKING:
 _U32_SPAN = 1 << 32
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, weakref_slot=True)
 class Statement:
     """A prepared statement: its number, the type each `?` takes, its columns."""
 
@@ -91,7 +92,10 @@ def completion(session: Session) -> Steps[Complete]:
 def _prepared(session: Session) -> Steps[Statement]:
     reply = yield from receive(session)
     if isinstance(reply, Prepared):
-        return Statement(reply.statement, reply.parameters, reply.columns, reply.called)
+        made = Statement(reply.statement, reply.parameters, reply.columns, reply.called)
+        # Released on the server once the program holds no object of it.
+        session.hold(made, made.number)
+        return made
     if isinstance(reply, Error):
         raise session.failed(reply.failure)
     raise session.lose_by("the server sent no Prepared")
@@ -231,5 +235,27 @@ def describe_cursor(
 
 def deallocate(session: Session, statement: Statement) -> Steps[None]:
     """A prepared statement destroyed."""
+    session.released(statement.number)
     yield Send(requests.Deallocate(statement.number).encode())
     yield from completion(session)
+
+
+STATEMENT_GONE = "26000"
+"""SQLSTATE 26000: no such prepared statement, as one a reset destroyed."""
+
+
+def release_dropped(session: Session) -> Steps[None]:
+    """Deallocate each statement the program let go of, before its next request.
+
+    The server holds at most SERVER.MAX_STATEMENTS of a connection's, so a
+    statement no object of which the program holds is destroyed on the
+    server, a 26000 of one gone already let go.
+    """
+    while session.dropped and session.lost is None and not session.copying:
+        number = session.dropped.pop()
+        yield Send(requests.Deallocate(number).encode())
+        try:
+            yield from completion(session)
+        except Failed as e:
+            if e.sqlstate != STATEMENT_GONE:
+                raise

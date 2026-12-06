@@ -200,6 +200,7 @@ class Connection:
         except ProgrammingError as e:
             if e.sqlstate != STATEMENT_GONE:
                 raise
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             return await self.client.execute(await self._prepared(sql), values)
 
@@ -213,6 +214,7 @@ class Connection:
         except ProgrammingError as e:
             if e.sqlstate != STATEMENT_GONE:
                 raise
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             scrolled = AsyncScrolled(self.client, (await self._prepared(sql), number))
             await scrolled.open(values)
@@ -228,6 +230,7 @@ class Connection:
         except ProgrammingError as e:
             if e.sqlstate != STATEMENT_GONE:
                 raise
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             statement = await self._prepared(sql)
             inputs = calls.inputs_of(statement, values)

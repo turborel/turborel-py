@@ -67,7 +67,14 @@ of their marks, and its `columns`: a query's, or a CALL's, one for each
 parameters; none of another statement. `execute` runs it with `values`,
 one for each input, as `query` runs a statement; a CALL's output values
 come back as its one row. A statement lasts until it is deallocated or
-the session reset, across transactions.
+the session reset, across transactions. A connection holds at most
+SERVER.MAX_STATEMENTS of them, 1024 by default, past which a Prepare
+fails with TB918, so a statement the program lets go of is released
+too: once no `Statement` of it is held, as Python frees it or its
+garbage is collected, it is deallocated on the server before the
+connection's next request, a 26000 of one gone already let go.
+`deallocate` releases it at once, and a statement `describe` gave anew
+lives while either object of it does.
 
 **Parameter modes.** With `parameter-modes`, which connecting asks for,
 a CALL of an SQL-invoked procedure is prepared with its `called`, a

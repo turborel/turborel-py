@@ -49,7 +49,14 @@ class AsyncClient:
         return f"AsyncClient({self._target!r}, {self._session.authorization!r})"
 
     async def _run(self, steps: Steps[_T]) -> _T:
+        if self._session.dropped:
+            release = prepared.release_dropped(self._session)
+            await run(self._stream, self._session, release)
         return await run(self._stream, self._session, steps)
+
+    def _gone(self, number: int) -> None:
+        """The statement `number` gone from the server, never deallocated."""
+        self._session.released(number)
 
     async def log_in(self, user: str, mechanism: Mechanism, offer: Offer) -> None:
         """Log `user` in, proved by `mechanism`, asking `offer`.

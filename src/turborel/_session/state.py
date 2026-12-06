@@ -9,6 +9,7 @@ the connection, given again to every call after it.
 
 from __future__ import annotations
 
+import weakref
 from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
@@ -85,6 +86,11 @@ class Session:
     """The cancel key Ready gave: the client's secret (R-SAFE-4)."""
     max_body: int = MAX_BODY
     lost: DriverError | None = None
+    held: dict[int, list[weakref.finalize[[int], object]]] = field(default_factory=dict)
+    """Each prepared statement's number, with a finalizer of each object of it
+    the program holds: the last one let go queues the number in `dropped`."""
+    dropped: list[int] = field(default_factory=list)
+    """The statements the program let go of, deallocated before the next request."""
     server_ended: bool = False
     """Whether the server ends the connection after the failure that lost it."""
     active: bool = False
@@ -146,6 +152,28 @@ class Session:
         if ends_connection(failure) or abandons(failure):
             self.lost = error
         return error
+
+    def hold(self, statement: object, number: int) -> None:
+        """Watch `statement`, of `number`: once no object of it is held, release it."""
+        finalizer = weakref.finalize(statement, self._let_go, number)
+        self.held.setdefault(number, []).append(finalizer)
+
+    def _let_go(self, number: int) -> None:
+        finalizers = self.held.get(number)
+        if finalizers is not None and not any(f.alive for f in finalizers):
+            del self.held[number]
+            self.dropped.append(number)
+
+    def released(self, number: int) -> None:
+        """The statement `number` deallocated: its objects no longer watched."""
+        for finalizer in self.held.pop(number, []):
+            finalizer.detach()
+
+    def forgot_statements(self) -> None:
+        """Every statement destroyed, as by Reset: none watched or queued."""
+        for number in list(self.held):
+            self.released(number)
+        self.dropped.clear()
 
     def ended_by(self, failure: Failure) -> DriverError:
         """A failure after which the server ends the connection, whatever it is.

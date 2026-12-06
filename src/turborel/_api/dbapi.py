@@ -251,6 +251,7 @@ class Connection:
             if e.sqlstate != STATEMENT_GONE:
                 raise
             # Gone with a reset of the session: prepared again, once.
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             return self.client.execute(self._prepared(sql), values)
 
@@ -262,6 +263,7 @@ class Connection:
             if e.sqlstate != STATEMENT_GONE:
                 raise
             # Gone with a reset of the session: prepared again, once.
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             return Scrolled(self.client, (self._prepared(sql), number), values)
 
@@ -275,6 +277,7 @@ class Connection:
             if e.sqlstate != STATEMENT_GONE:
                 raise
             # Gone with a reset of the session: prepared again, once.
+            self.client._gone(statement.number)  # noqa: SLF001  # Its own.
             self._statements.forget(sql)
             statement = self._prepared(sql)
             inputs = calls.inputs_of(statement, values)

@@ -15,7 +15,7 @@ from turborel._errors import Error, connection_failure
 from turborel._session import ops
 from turborel._session.runner import run
 from turborel._session.state import Session
-from turborel._statements import queries
+from turborel._statements import prepared, queries
 from turborel._transport.timeouts import TERMINATE_WITHIN
 
 if TYPE_CHECKING:
@@ -47,8 +47,17 @@ class Core:
         return f"Connection({self._target!r}, {self._session.authorization!r})"
 
     def _run(self, steps: Steps[_T]) -> _T:
-        """What the request `steps` gives, run over the stream."""
+        """What the request `steps` gives, run over the stream.
+
+        The statements the program let go of are deallocated first.
+        """
+        if self._session.dropped:
+            run(self._stream, self._session, prepared.release_dropped(self._session))
         return run(self._stream, self._session, steps)
+
+    def _gone(self, number: int) -> None:
+        """The statement `number` gone from the server, never deallocated."""
+        self._session.released(number)
 
     def _log_in(self, user: str, mechanism: Mechanism, offer: Offer) -> None:
         try:

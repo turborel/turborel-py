@@ -279,6 +279,8 @@ def reset(session: Session) -> Steps[None]:
         raise session.failed(reply.failure)
     if not isinstance(reply, Complete):
         raise session.lose_by("the server sent no Complete")
+    # Its prepared statements destroyed with the session's state.
+    session.forgot_statements()
 
 
 def change_user(
@@ -302,8 +304,9 @@ def change_user(
         elif isinstance(reply, Ready):
             mechanism.ready()
             session.ready(reply.authorization, reply.key, reply.server)
-            # Renewed as by Reset, so no transaction is active.
+            # Renewed as by Reset: no transaction, no prepared statement.
             session.active = False
+            session.forgot_statements()
             return
         elif isinstance(reply, Error):
             # Refused, whatever the SQLSTATE, as 0P000 of a role, it fails
