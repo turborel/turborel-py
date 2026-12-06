@@ -31,6 +31,7 @@ layers are laid; the pool's settings come after.
 | `tls_key_exchange` | | the key exchange groups offered, by commas, in order, of `X25519MLKEM768`, `SECP256R1MLKEM768`, `MLKEM768`, `MLKEM1024`, `X25519`, `SECP256R1`, `SECP384R1` | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 | `database` | TURBOREL_DATABASE | the database, of those the server serves, an identifier; also a URI's path *(extension)* | none: the server's default |
 | `role` | TURBOREL_ROLE | the role the session sets as it signs in, as SET ROLE of it would *(extension)* | none: the user's default role |
+| `range` | TURBOREL_RANGE | the range of a cluster the connection is for, a whole number from 1; a node that does not write it sends the connection on to the node that does *(extension)* | none |
 
 A section of a service file cannot set `service` or `service_file`.
 The groups are offered where the platform's TLS has them: Python's

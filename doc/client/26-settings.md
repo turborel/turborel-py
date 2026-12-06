@@ -51,7 +51,7 @@ and reads them into a `Settings`: `hosts`, each a `Tcp` or `Local`
 target; `user`; `password`; `tls_mode`; `channel_binding`;
 `application_name`; `connect_timeout`, in seconds, None for no limit;
 `passfile`, `~/.turborel_pass` by default; `target`; `load_balance`;
-`database`; `role`; `tls`, a `TlsFiles` of `roots`, `system_roots`,
+`database`; `role`; `range`, None or a number from 1; `tls`, a `TlsFiles` of `roots`, `system_roots`,
 `certificate`, `key`, `server_name`, `least_version`, `key_exchange`,
 and `held_chain` and `held_key`; and `key_cache`. `holding(chain, key)`
 gives the settings with a client certificate chain and key held in
@@ -89,7 +89,19 @@ named, else `require` over TLS a verifying mode checks, else `prefer`; with none
 with `tls.key`; else trust. It sends `application_name` as the
 connection attribute `application`, one longer than 1024 bytes refused
 with SQLSTATE 08001 before any connection, and asks every capability
-but compression. A server unreachable, refusing the user, or not of the
+but compression, `range` among them whether or not the settings name a
+range, as a node whose range keeps bounds refuses a Hello that does not
+ask (Turborel's RULES.md D3619). A `range` setting is sent as Hello's
+attribute `range` (D3610); one not a whole number from 1 is refused with
+SQLSTATE 08001, and a server that is no node of a cluster refuses it
+with 08004. A node that does not write the range refuses with 08T03 and
+the host and port of the node that does, in its detail, an IPv6 address
+in brackets: that node is connected to at once, with the same settings,
+TLS verifying its certificate for the host the address names, as far as
+three times in a row, before the next host; an 08T03 naming no address,
+or a fourth, is a refusal like any other. A node refusing with 08T04, as
+its range keeps bounds and `range` was not asked, is passed for the next
+and left out of every later round. A server unreachable, refusing the user, or not of the
 role `target` asks is passed for the next; the first kept is given. A
 refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
 and no next server is tried. A server answering SQLSTATE TBS01 or
@@ -101,8 +113,7 @@ refusing with SQLSTATE 08T02 as its database is opened again in place,
 is made again after a wait, while the wait ends within
 `connect_timeout` from the first round. Each wait is twice the one
 before, at least as long as the round took and at least a millisecond;
-with
-`connect_timeout=0`, no limit, no round is made again.
+with `connect_timeout=0`, no limit, no round is made again.
 The connections one `Settings` makes share its `key_cache`.
 
 **Roles.** `role` gives a connection's server's `Role`, `READ_WRITE`,

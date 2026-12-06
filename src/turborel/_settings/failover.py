@@ -65,6 +65,13 @@ INCREMENT: Final = 1_442_695_040_888_963_407
 DRAW_SHIFT: Final = 33
 """The high bits of its state taken for each draw, the low ones being weakest."""
 _U64: Final = (1 << 64) - 1
+SENT_ON: Final = "08T03"
+"""SQLSTATE 08T03: sent on to the node that writes the range named."""
+NO_RANGE_ASKED: Final = "08T04"
+"""SQLSTATE 08T04: refused, as the range keeps bounds and `range` was not asked."""
+SENDS: Final = 3
+"""The most times in a row a connection is sent on (Turborel's RULES.md D3610)."""
+_U16: Final = 0xFFFF
 NOT_TO_RETRY: Final = "08T01"
 """SQLSTATE 08T01: a connection refused that is not to be retried."""
 REOPENING: Final = "08T02"
@@ -246,6 +253,8 @@ def offer_of(settings: Settings) -> Offer:
     offer = Offer(database=settings.database, role=settings.role)
     if settings.application_name is not None:
         offer = offer.attribute(APPLICATION, settings.application_name)
+    if settings.range is not None:
+        offer = offer.ranged(settings.range)
     return offer
 
 
@@ -316,9 +325,10 @@ def connect(settings: Settings) -> Connection:
     # none, as Windows' monotonic clock would; `pause` keeps a floor too.
     began = time.perf_counter()
     wait = 0.0
+    shunned: set[Host] = set()
     while True:
         start = time.perf_counter()
-        kept = _round(settings)
+        kept = _round(settings, shunned)
         if not isinstance(kept, list):
             return kept
         wait = pause(wait, time.perf_counter() - start)
@@ -327,20 +337,99 @@ def connect(settings: Settings) -> Connection:
         time.sleep(wait)
 
 
-def _round(settings: Settings) -> Connection | list[tuple[str, Error]]:
+def round_hosts(settings: Settings, shunned: set[Host]) -> list[Host]:
+    """The hosts of a round, in its order, but those `shunned` (08T04)."""
+    hosts = [h for h in settings.hosts if h not in shunned]
+    if settings.load_balance is LoadBalance.RANDOM:
+        shuffle(hosts, seed())
+    return hosts
+
+
+def round_tls(settings: Settings, hosts: list[Host]) -> ssl.SSLContext | None:
+    """The TLS of a round, if a host over TCP or a range is named.
+
+    A local socket or named pipe uses no TLS, so TLS is made, and a mode it
+    cannot make refused, only where a host over TCP is named, or a range,
+    whose writer is reached over TCP.
+    """
+    over_tcp = any(not isinstance(h, Local) for h in hosts)
+    if not over_tcp and settings.range is None:
+        return None
+    return context(settings.tls_mode, settings.tls)
+
+
+def sent_on(failure: Error) -> Tcp | None:
+    """The node a refusal of 08T03 sends the connection on to, if it names one.
+
+    Its detail is the host and port of the node that writes the range, an
+    IPv6 address in brackets (Turborel's RULES.md D3610); an address of no
+    port or no host is none.
+    """
+    if failure.sqlstate != SENT_ON:
+        return None
+    told = failure.diagnostics
+    address = None if told is None else told.detail
+    if not address:
+        return None
+    name, _, port = address.rpartition(":")
+    if not port.isdigit() or not port.isascii() or int(port) > _U16:
+        return None
+    if name.startswith("[") and name.endswith("]"):
+        name = name[1:-1]
+    return Tcp(name, int(port)) if name else None
+
+
+def settled(failure: Error, shunned: set[Host], host: Host) -> Error:
+    """`failure`, its host shunned for later rounds if it refused with 08T04.
+
+    Raises:
+        Error: `failure` itself, if it is not to be retried (08T01): told
+            whole, no next host tried.
+    """
+    if failure.sqlstate == NOT_TO_RETRY:
+        raise failure
+    if failure.sqlstate == NO_RANGE_ASKED:
+        shunned.add(host)
+    return failure
+
+
+def _followed(
+    settings: Settings, failure: Error, tls: ssl.SSLContext | None
+) -> Connection:
+    """A connection to the node an 08T03 sends it on to, as far as `SENDS` times.
+
+    Raises:
+        Error: `failure`, or the last refusal of a node sent on to.
+    """
+    for _ in range(SENDS):
+        host = sent_on(failure)
+        if host is None:
+            raise failure
+        for _, target in targets_of(host, settings.tls.server_name, tls):
+            if isinstance(target, Error):
+                failure = target
+                continue
+            try:
+                return _attempt(settings, host, target)
+            except Error as e:
+                failure = e
+    raise failure
+
+
+def _round(
+    settings: Settings, shunned: set[Host]
+) -> Connection | list[tuple[str, Error]]:
     """One round of the hosts: a connection kept, or each failure in turn.
+
+    A refusal of 08T03 is followed to the node it names, at once, as far
+    as three times; a host refusing with 08T04 is shunned in later rounds.
 
     Raises:
         Error: A refusal not to be retried (08T01), or a failure of the
             settings' TLS.
     """
-    hosts = list(settings.hosts)
-    if settings.load_balance is LoadBalance.RANDOM:
-        shuffle(hosts, seed())
-    # A local socket or named pipe uses no TLS, so TLS is made, and a mode
-    # it cannot make refused, only where a host over TCP is named.
-    over_tcp = any(not isinstance(h, Local) for h in hosts)
-    tls = context(settings.tls_mode, settings.tls) if over_tcp else None
+    hosts = round_hosts(settings, shunned)
+    tls = round_tls(settings, hosts)
     tried: list[tuple[str, Error]] = []
     for host in hosts:
         tls_here = None if isinstance(host, Local) else tls
@@ -351,11 +440,10 @@ def _round(settings: Settings) -> Connection | list[tuple[str, Error]]:
             try:
                 return _attempt(settings, host, target)
             except Error as e:
-                if e.sqlstate == NOT_TO_RETRY:
-                    # Refused while its database is held REFUSED: told whole,
-                    # never tried again, no next host tried.
-                    raise
-                tried.append((at, e))
+                try:
+                    return _followed(settings, e, tls)
+                except Error as last:
+                    tried.append((at, settled(last, shunned, host)))
     return tried
 
 

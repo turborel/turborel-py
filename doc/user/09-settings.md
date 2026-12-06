@@ -105,6 +105,15 @@ refusing a login with 53100, as its database waits for room under its
 STORAGE.MAX_BYTES, is passed for the next too, and no round is made
 again for it, as only an operator ends that wait.
 
+Settings that name a `range` of a cluster, a whole number from 1 (also
+TURBOREL_RANGE), send it as the connection opens. A node that does not
+write the range refuses with SQLSTATE 08T03 and the address of the node
+that does, which is connected to at once, as far as three times in a
+row, before the next server. A node whose range keeps bounds refuses a
+client that did not ask for the capability `range` with 08T04; the
+driver always asks, and passes such a node for the next, never trying
+it again (Turborel's RULES.md D3610, D3619).
+
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with SQLSTATE
 08T02 until it is open. A round of the servers that kept none, one of

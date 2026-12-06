@@ -24,8 +24,8 @@ Its standard interface is DB-API 2.0 (PEP 249), with `?` parameters, and an asyn
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS
 1.3 with its post-quantum key exchange where the platform has it,
-SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, a database and a role named at
-login, prepared statements, cursors forward-only or scrollable,
+SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, a database, a role and a cluster's
+range named at login, sent on to the node that writes the range, prepared statements, cursors forward-only or scrollable,
 procedures called with each parameter's mode, the routine debugger,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, connecting

@@ -28,6 +28,7 @@ from turborel._settings.options import (
     PASSFILE,
     PASSWORD,
     PORT,
+    RANGE,
     ROLE,
     SERVER_NAME,
     SERVICE,
@@ -145,6 +146,15 @@ def _seconds(key: str, text: str) -> float | None:
     return float(n) if n > 0 else None
 
 
+def _range(key: str, text: str) -> int | None:
+    """A range of a cluster: a whole number from 1 (Turborel's RULES.md D3610)."""
+    stripped = text.strip()
+    if not stripped.isdigit() or not stripped.isascii() or int(stripped) < 1:
+        msg = f"{key} is {text}, not a range: a whole number from 1"
+        raise invalid(msg)
+    return int(stripped)
+
+
 def _at_home(name: str) -> str | None:
     home = Path("~").expanduser()
     return None if str(home) == "~" else str(home / name)
@@ -182,6 +192,8 @@ class Settings:
     """The database to open, of those the server serves; None, its default."""
     role: str | None = None
     """The role the session sets as it signs in; None, the user's default."""
+    range: int | None = None
+    """The range of a cluster the connection is for, a number from 1; None, none."""
     key_cache: KeyCache = field(default_factory=KeyCache, repr=False, compare=False)
     """The SCRAM keys of its connections, so a reconnection skips their derivation."""
 
@@ -248,6 +260,7 @@ class Settings:
             ),
             database=options.get(DATABASE) or None,
             role=options.get(ROLE) or None,
+            range=_read(options, RANGE, _range, None),
             tls=TlsFiles(
                 roots=options.get(TLS_ROOTS),
                 system_roots=_read(

@@ -43,7 +43,7 @@ DEFAULT_ASKED = (
     "change-user", "query-attributes", "connection-attributes", "multi-statement",
     "commit-position", "copy", "row-counts", "generated-values", "fetch-ends",
     "conditions", "declared-types", "parameter-modes", "debugger", "columns",
-    "database", "role", "scroll",
+    "database", "role", "scroll", "range",
 )  # fmt: skip
 
 

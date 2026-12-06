@@ -46,6 +46,10 @@ DATABASE: Final = "database"
 """Says Hello may name its database, tail 21 (an extension)."""
 ROLE: Final = "role"
 """Says Hello and ChangeUser may name the role set, tail 22 (an extension)."""
+RANGE: Final = "range"
+"""Hello's attribute `range` names a cluster's range, and the client reads a
+range's bounds (an extension, Turborel's RULES.md D3610, D3619): asked by
+every Hello, as a node whose range keeps bounds refuses one that does not."""
 SCROLL: Final = "scroll"
 """A cursor opened scrollable, tail 23, moved by a Fetch's tail 24 (an extension)."""
 
@@ -75,6 +79,7 @@ ALL: Final = (
     DATABASE,
     ROLE,
     SCROLL,
+    RANGE,
 )
 """Every capability of version 1, in the order Ready grants them."""
 
@@ -116,6 +121,14 @@ class Offer:
     def attribute(self, name: str, value: str) -> Offer:
         """This offer, with the connection attribute `name` of `value`."""
         return replace(self, attributes=(*self.attributes, (name, value)))
+
+    def ranged(self, number: int) -> Offer:
+        """This offer, naming the range `number` by the attribute `range`.
+
+        It replaces any attribute of that name (Turborel's RULES.md D3610).
+        """
+        kept = tuple((n, v) for n, v in self.attributes if n != RANGE)
+        return replace(self, attributes=(*kept, (RANGE, str(number))))
 
     def bounded(self) -> None:
         """Nothing, if its attributes are within the protocol's bounds.

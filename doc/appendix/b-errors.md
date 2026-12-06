@@ -101,6 +101,8 @@ place ([Transactions](../user/05-transactions.md)).
 | 01T03 | | a notice before Ready: the user's default role, granted no more, passed over |
 | 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
 | 08T02 | -919 | a login refused while the database is opened again in place: connected again within the connect timeout |
+| 08T03 | -919 | a login sent on, as the node does not write the range named: the node its detail names connected to at once, as far as three times |
+| 08T04 | -919 | a login refused, as the range keeps bounds and `range` was not asked: passed for the next server, never made again |
 | TBS01 | -917 | a database on a store whose directory a newer opener took, serving nothing until it is stopped: the connection closed by the driver |
 | TBR04 | -917 | a member removed from its replica group, serving nothing until its server is stopped: the connection closed by the driver |
 | 28T02 | -104 | a cluster node's certificate bound to other ranges: the connection kept, never retried |

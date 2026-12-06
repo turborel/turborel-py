@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -9,7 +10,7 @@ from urllib.parse import quote
 
 import pytest
 
-from turborel import OperationalError
+from turborel import OperationalError, aio
 from turborel.client import (
     Local,
     Offer,
@@ -267,3 +268,29 @@ def test_tls_of_its_version_groups_and_a_certificate_held(live: Live) -> None:
     else:
         with pytest.raises(OperationalError, match="Linux alone"):
             held.connect()
+
+
+def test_a_range_named_to_a_server_of_no_cluster_is_refused(live: Live) -> None:
+    """Verifies: [CLIENT Connecting by settings] `range` to a server of no cluster.
+
+    Turborel's RULES.md D3610: settings naming a range send Hello's
+    attribute `range`, which a server that is no node of a cluster refuses
+    with 08004, blocking and for asyncio. Settings naming none connect as
+    ever, the server taking the capability `range` asked (D3619).
+    """
+    with pytest.raises(OperationalError) as refused:
+        settings(at(live, "range=1")).connect()
+    assert refused.value.sqlstate == "08004"
+
+    async def main() -> None:
+        with pytest.raises(OperationalError) as also:
+            await aio.connect(at(live, "range=1"))
+        assert also.value.sqlstate == "08004"
+        conn = await aio.connect(at(live, ""))
+        assert "range" in conn.client.granted
+        await conn.close()
+
+    asyncio.run(main())
+    plain = settings(at(live, "")).connect()
+    assert "range" in plain.granted
+    plain.terminate()

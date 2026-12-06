@@ -37,6 +37,7 @@ TLS_LEAST_VERSION: Final = "tls_least_version"
 TLS_KEY_EXCHANGE: Final = "tls_key_exchange"
 DATABASE: Final = "database"
 ROLE: Final = "role"
+RANGE: Final = "range"
 
 KEYS: Final = (
     HOST,
@@ -61,6 +62,7 @@ KEYS: Final = (
     TLS_KEY_EXCHANGE,
     DATABASE,
     ROLE,
+    RANGE,
 )
 """Every setting's name, as the program, a URI's query and a service file write them."""
 
@@ -78,6 +80,7 @@ ENVIRONMENT: Final = (
     ("TURBOREL_PASSFILE", PASSFILE),
     ("TURBOREL_DATABASE", DATABASE),
     ("TURBOREL_ROLE", ROLE),
+    ("TURBOREL_RANGE", RANGE),
 )
 """The environment's variables, each with the setting it gives."""
 

@@ -20,7 +20,7 @@ from turborel._client.connect import in_the_clear
 from turborel._errors import Error, OperationalError, connection_failure
 from turborel._settings import failover
 from turborel._settings.options import invalid
-from turborel._settings.values import LoadBalance, TargetRole, TlsMode
+from turborel._settings.values import TargetRole, TlsMode
 from turborel._tls.contexts import channel
 from turborel._transport.pipe import open_pipe
 from turborel._transport.stream import Stream
@@ -193,9 +193,10 @@ async def connect(settings: Settings) -> AsyncClient:
     failover.offer_of(settings).bounded()
     began = time.perf_counter()
     wait = 0.0
+    shunned: set[Host] = set()
     while True:
         start = time.perf_counter()
-        kept = await _round(settings)
+        kept = await _round(settings, shunned)
         if not isinstance(kept, list):
             return kept
         wait = failover.pause(wait, time.perf_counter() - start)
@@ -205,19 +206,43 @@ async def connect(settings: Settings) -> AsyncClient:
         await asyncio.sleep(wait)
 
 
-async def _round(settings: Settings) -> AsyncClient | list[tuple[str, Error]]:
+async def _followed(
+    settings: Settings, failure: Error, tls: ssl.SSLContext | None
+) -> AsyncClient:
+    """A connection to the node an 08T03 sends it on to, as `failover._followed`.
+
+    Raises:
+        Error: `failure`, or the last refusal of a node sent on to.
+    """
+    for _ in range(failover.SENDS):
+        host = failover.sent_on(failure)
+        if host is None:
+            raise failure
+        targets = await asyncio.to_thread(
+            failover.targets_of, host, settings.tls.server_name, tls
+        )
+        for _, target in targets:
+            if isinstance(target, Error):
+                failure = target
+                continue
+            try:
+                return await _attempt(settings, host, target)
+            except Error as e:
+                failure = e
+    raise failure
+
+
+async def _round(
+    settings: Settings, shunned: set[Host]
+) -> AsyncClient | list[tuple[str, Error]]:
     """One round of the hosts, as `failover._round` makes it.
 
     Raises:
         Error: A refusal not to be retried (08T01), or a failure of the
             settings' TLS.
     """
-    hosts = list(settings.hosts)
-    if settings.load_balance is LoadBalance.RANDOM:
-        failover.shuffle(hosts, failover.seed())
-    # TLS made only where a host over TCP is named, as `failover.connect` does.
-    over_tcp = any(not isinstance(h, Local) for h in hosts)
-    tls = failover.context(settings.tls_mode, settings.tls) if over_tcp else None
+    hosts = failover.round_hosts(settings, shunned)
+    tls = failover.round_tls(settings, hosts)
     tried: list[tuple[str, Error]] = []
     for host in hosts:
         here = None if isinstance(host, Local) else tls
@@ -234,7 +259,8 @@ async def _round(settings: Settings) -> AsyncClient | list[tuple[str, Error]]:
             try:
                 return await _attempt(settings, host, target)
             except Error as e:
-                if e.sqlstate == failover.NOT_TO_RETRY:
-                    raise
-                tried.append((at, e))
+                try:
+                    return await _followed(settings, e, tls)
+                except Error as last:
+                    tried.append((at, failover.settled(last, shunned, host)))
     return tried
