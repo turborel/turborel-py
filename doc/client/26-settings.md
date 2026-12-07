@@ -110,7 +110,8 @@ as one gone. So is one refusing a login with 53100 as its database waits
 for room under STORAGE.MAX_BYTES, which lasts until an operator acts: no
 round is made again for it. A round of the hosts that kept none, one
 refusing with SQLSTATE 08T02 as its database is opened again in place,
-is made again after a wait, while the wait ends within
+or as a replica's database made anew, or whose log was lost, awaits its
+group's state, is made again after a wait, while the wait ends within
 `connect_timeout` from the first round. Each wait is twice the one
 before, at least as long as the round took and at least a millisecond;
 with `connect_timeout=0`, no limit, no round is made again.

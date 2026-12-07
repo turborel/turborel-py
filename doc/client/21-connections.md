@@ -131,7 +131,7 @@ connection of its own and waits for the server to close it.
 | A database the server does not serve, or a server refusing before it reads the Hello, as past SERVER.MAX_CONNECTIONS | -919, 08004 |
 | A role not granted, at login, Reset or ChangeUser, the connection closed | the server's, 0P000 |
 | A connection refused while its database is held REFUSED, not to be retried | -919, 08T01 |
-| A login refused while the database is opened again in place, after the rounds `connect_timeout` allows | -919, 08T02 |
+| A login refused while the database is opened again in place, or a replica's database made anew awaits its group's state, after the rounds `connect_timeout` allows | -919, 08T02 |
 | A login refused while the database waits for room under STORAGE.MAX_BYTES, no round made again for it | the server's, 53100 |
 | A login sent on to the node that writes the range named, after three such in a row, or naming no address | -919, 08T03 |
 | A login refused as the range keeps bounds and `range` was not asked | -919, 08T04 |

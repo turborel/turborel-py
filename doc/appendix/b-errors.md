@@ -49,9 +49,11 @@ session the server no longer serves, as of a service before it
 restarted, which it refuses with 08006.
 
 A login the server rejects while its database is opened again in
-place, as a replica's node starts, is deposed or takes over, fails with
-SQLSTATE 08T02, an `OperationalError`: the credentials were not
-refused, and the refusal passes once the database is open. The driver
+place, as a replica's node starts, is deposed or takes over, or while a
+replica's database made anew, or whose log was lost, awaits its group's
+state, fails with SQLSTATE 08T02, an `OperationalError`: the
+credentials were not refused, and the refusal passes once the database
+is open or the state is installed. The driver
 connects again on its own within `connect_timeout`
 ([Settings](../client/26-settings.md)), each wait twice the one before
 and at least a millisecond;
@@ -100,7 +102,7 @@ place ([Transactions](../user/05-transactions.md)).
 | 01T01 | | a notice: Reset or ChangeUser rolled back the transaction that was active |
 | 01T03 | | a notice before Ready: the user's default role, granted no more, passed over |
 | 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
-| 08T02 | -919 | a login refused while the database is opened again in place: connected again within the connect timeout |
+| 08T02 | -919 | a login refused while the database is opened again in place, or while a replica's database made anew, or whose log was lost, awaits its group's state: connected again within the connect timeout |
 | 08T03 | -919 | a login sent on, as the node does not write the range named: the node its detail names connected to at once, as far as three times |
 | 08T04 | -919 | a login refused, as the range keeps bounds and `range` was not asked: passed for the next server, never made again |
 | TBS01 | -917 | a database on a store whose directory a newer opener took, serving nothing until it is stopped: the connection closed by the driver |

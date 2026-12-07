@@ -116,7 +116,9 @@ it again (Turborel's RULES.md D3610, D3619).
 
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with SQLSTATE
-08T02 until it is open. A round of the servers that kept none, one of
+08T02 until it is open. A replica's server whose database was made
+anew, or whose log was lost, refuses one so until its group's state is
+installed. A round of the servers that kept none, one of
 them refusing so, is made again after a wait, while the wait ends
 within `connect_timeout` from the first round. Each wait is twice the
 one before, at least as long as the round took and at least a

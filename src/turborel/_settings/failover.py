@@ -76,7 +76,8 @@ NOT_TO_RETRY: Final = "08T01"
 """SQLSTATE 08T01: a connection refused that is not to be retried."""
 REOPENING: Final = "08T02"
 """SQLSTATE 08T02: a login refused while the database is opened again in
-place, which passes once it is open."""
+place, or while a replica's database made anew, or whose log was lost,
+awaits its group's state; it passes once the database is open."""
 LEAST_PAUSE: Final = 0.001
 """The shortest wait, in seconds, before a round is made again (RULES.md D3530)."""
 INVALID_AUTHORIZATION: Final = "28000"
