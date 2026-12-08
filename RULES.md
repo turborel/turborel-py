@@ -181,6 +181,7 @@ The tools named by "the formatter", "the linters", "the type checker" and
 | R-DEP-1 | The library **shall** depend on nothing but the language's standard library and runtime, unless a decision here admits a dependency, with its reason, version, license and review. | review |
 | R-DEP-2 | A dependency, of the library or of its tools, **shall** be production-grade by its makers' own claims: a stable release they support. | review |
 | R-DEP-3 | Tools **shall** be pinned by version, with the ecosystem's lock file under version control where it has one; a change of a tool's version is a commit of its own. | review |
+| R-DEP-4 | No release of a dependency or tool younger than 14 days **shall** be taken: Dependabot's `cooldown` of 14 days proposes none before. | review |
 
 ### R-SAFE: what a server sends, and secrets
 

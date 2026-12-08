@@ -1,15 +1,19 @@
 # Proposes each new version of the development tools and the build backend
 # (uv.lock, pyproject.toml), and of the workflows' actions, which stay
-# pinned by commit (RULES.md D11, R-DEP-3).
+# pinned by commit (RULES.md D11, R-DEP-3), none younger than 14 days (R-DEP-4).
 version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 14
     labels: ["dependencies"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/ci"]
