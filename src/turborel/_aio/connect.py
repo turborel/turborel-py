@@ -193,10 +193,9 @@ async def connect(settings: Settings) -> AsyncClient:
     failover.offer_of(settings).bounded()
     began = time.perf_counter()
     wait = 0.0
-    shunned: set[Host] = set()
     while True:
         start = time.perf_counter()
-        kept = await _round(settings, shunned)
+        kept = await _round(settings)
         if not isinstance(kept, list):
             return kept
         wait = failover.pause(wait, time.perf_counter() - start)
@@ -233,7 +232,7 @@ async def _followed(
 
 
 async def _round(
-    settings: Settings, shunned: set[Host]
+    settings: Settings,
 ) -> AsyncClient | list[tuple[str, Error]]:
     """One round of the hosts, as `failover._round` makes it.
 
@@ -241,7 +240,7 @@ async def _round(
         Error: A refusal not to be retried (08T01), or a failure of the
             settings' TLS.
     """
-    hosts = failover.round_hosts(settings, shunned)
+    hosts = failover.round_hosts(settings)
     tls = failover.round_tls(settings, hosts)
     tried: list[tuple[str, Error]] = []
     for host in hosts:
@@ -262,5 +261,5 @@ async def _round(
                 try:
                     return await _followed(settings, e, tls)
                 except Error as last:
-                    tried.append((at, failover.settled(last, shunned, host)))
+                    tried.append((at, failover.settled(last)))
     return tried

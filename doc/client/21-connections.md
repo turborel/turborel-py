@@ -134,7 +134,8 @@ connection of its own and waits for the server to close it.
 | A login refused while the database is opened again in place, or a replica's database made anew awaits its group's state, after the rounds `connect_timeout` allows | -919, 08T02 |
 | A login refused while the database waits for room under STORAGE.MAX_BYTES, no round made again for it | the server's, 53100 |
 | A login sent on to the node that writes the range named, after three such in a row, or naming no address | -919, 08T03 |
-| A login refused as the range keeps bounds and `range` was not asked | -919, 08T04 |
+| A login naming no range and no database, refused by a node of several ranges with no default range | -919, 08T05 |
+| A transaction over ranges whose branch on another range would change both definitions and rows | the server's, 25007 |
 | A `range` named to a server that is no node of a cluster | -919, 08004 |
 | A cluster node's certificate bound to other ranges, the connection kept | -104, 28T02 |
 | A certificate held in memory, where the platform has no anonymous file of memory | -919, 08006 |

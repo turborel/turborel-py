@@ -83,7 +83,9 @@ to the next ([Settings](../client/26-settings.md)). A failure of class
 40 rolled the transaction back, and the driver takes it as ended; TB911
 undid the statement alone, the transaction going on. Neither is run
 again on the driver's own, nor any other failure: TB918, TB910 to TB916
-and class 25 are each given as the server sent it, the connection kept.
+and class 25 are each given as the server sent it, the connection kept,
+25007 among them, of a transaction over ranges whose branch on another
+range would change both definitions and rows.
 
 A COMMIT in doubt fails with SQLCODE -922 and SQLSTATE 08007: whether
 the transaction was committed is unknown. The driver gives it as the
@@ -104,7 +106,7 @@ place ([Transactions](../user/05-transactions.md)).
 | 08T01 | -919 | the connection refused while its database is held REFUSED: not to be retried |
 | 08T02 | -919 | a login refused while the database is opened again in place, or while a replica's database made anew, or whose log was lost, awaits its group's state: connected again within the connect timeout |
 | 08T03 | -919 | a login sent on, as the node does not write the range named: the node its detail names connected to at once, as far as three times |
-| 08T04 | -919 | a login refused, as the range keeps bounds and `range` was not asked: passed for the next server, never made again |
+| 08T05 | -919 | a login naming no range and no database refused by a node of several ranges with no default range, its message naming the ranges: passed for the next server |
 | TBS01 | -917 | a database on a store whose directory a newer opener took, serving nothing until it is stopped: the connection closed by the driver |
 | TBR04 | -917 | a member removed from its replica group, serving nothing until its server is stopped: the connection closed by the driver |
 | 28T02 | -104 | a cluster node's certificate bound to other ranges: the connection kept, never retried |

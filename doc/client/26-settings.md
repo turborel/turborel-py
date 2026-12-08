@@ -90,8 +90,7 @@ with `tls.key`; else trust. It sends `application_name` as the
 connection attribute `application`, one longer than 1024 bytes refused
 with SQLSTATE 08001 before any connection, and asks every capability
 but compression, `range` among them whether or not the settings name a
-range, as a node whose range keeps bounds refuses a Hello that does not
-ask (Turborel's RULES.md D3619). A `range` setting is sent as Hello's
+range (Turborel's RULES.md D3619). A `range` setting is sent as Hello's
 attribute `range` (D3610); one not a whole number from 1 is refused with
 SQLSTATE 08001, and a server that is no node of a cluster refuses it
 with 08004. A node that does not write the range refuses with 08T03 and
@@ -99,9 +98,13 @@ the host and port of the node that does, in its detail, an IPv6 address
 in brackets: that node is connected to at once, with the same settings,
 TLS verifying its certificate for the host the address names, as far as
 three times in a row, before the next host; an 08T03 naming no address,
-or a fourth, is a refusal like any other. A node refusing with 08T04, as
-its range keeps bounds and `range` was not asked, is passed for the next
-and left out of every later round. A server unreachable, refusing the user, or not of the
+or a fourth, is a refusal like any other. On a compute node or a
+follower, a connection's database is the node's default range unless it
+names another, each range a database named `RANGE_n`, as
+`turborel://app@follower1:7422/RANGE_1`. A node of several ranges with
+no default range refuses a connection naming no range and no database
+with 08T05, its message naming the ranges it serves; it is passed for
+the next host, as any refusal. A server unreachable, refusing the user, or not of the
 role `target` asks is passed for the next; the first kept is given. A
 refusal of SQLSTATE 08T01 is not to be retried: it is given at once,
 and no next server is tried. A server answering SQLSTATE TBS01 or

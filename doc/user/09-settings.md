@@ -109,10 +109,13 @@ Settings that name a `range` of a cluster, a whole number from 1 (also
 TURBOREL_RANGE), send it as the connection opens. A node that does not
 write the range refuses with SQLSTATE 08T03 and the address of the node
 that does, which is connected to at once, as far as three times in a
-row, before the next server. A node whose range keeps bounds refuses a
-client that did not ask for the capability `range` with 08T04; the
-driver always asks, and passes such a node for the next, never trying
-it again (Turborel's RULES.md D3610, D3619).
+row, before the next server. On a compute node or a follower, the
+connection's database is the node's default range unless it names
+another: each range is a database named `RANGE_n`, as in
+`turborel://app@follower1:7422/RANGE_1`. A node serving several ranges
+with no default range refuses a connection naming no range and no
+database with 08T05, whose message names the ranges it serves; the next
+server is tried, as for any refusal (Turborel's RULES.md D3610, D3619).
 
 A server whose database is being opened again in place, as a replica's
 node starts, is deposed or takes over, refuses a login with SQLSTATE

@@ -122,6 +122,7 @@ KEPT = [
     ("25000", True, True, InternalError),
     ("25001", True, True, InternalError),
     ("25006", False, False, InternalError),
+    ("25007", False, False, InternalError),
 ]
 
 

@@ -67,8 +67,6 @@ DRAW_SHIFT: Final = 33
 _U64: Final = (1 << 64) - 1
 SENT_ON: Final = "08T03"
 """SQLSTATE 08T03: sent on to the node that writes the range named."""
-NO_RANGE_ASKED: Final = "08T04"
-"""SQLSTATE 08T04: refused, as the range keeps bounds and `range` was not asked."""
 SENDS: Final = 3
 """The most times in a row a connection is sent on (Turborel's RULES.md D3610)."""
 _U16: Final = 0xFFFF
@@ -326,10 +324,9 @@ def connect(settings: Settings) -> Connection:
     # none, as Windows' monotonic clock would; `pause` keeps a floor too.
     began = time.perf_counter()
     wait = 0.0
-    shunned: set[Host] = set()
     while True:
         start = time.perf_counter()
-        kept = _round(settings, shunned)
+        kept = _round(settings)
         if not isinstance(kept, list):
             return kept
         wait = pause(wait, time.perf_counter() - start)
@@ -338,9 +335,9 @@ def connect(settings: Settings) -> Connection:
         time.sleep(wait)
 
 
-def round_hosts(settings: Settings, shunned: set[Host]) -> list[Host]:
-    """The hosts of a round, in its order, but those `shunned` (08T04)."""
-    hosts = [h for h in settings.hosts if h not in shunned]
+def round_hosts(settings: Settings) -> list[Host]:
+    """The hosts of a round, in its order."""
+    hosts = list(settings.hosts)
     if settings.load_balance is LoadBalance.RANDOM:
         shuffle(hosts, seed())
     return hosts
@@ -380,8 +377,8 @@ def sent_on(failure: Error) -> Tcp | None:
     return Tcp(name, int(port)) if name else None
 
 
-def settled(failure: Error, shunned: set[Host], host: Host) -> Error:
-    """`failure`, its host shunned for later rounds if it refused with 08T04.
+def settled(failure: Error) -> Error:
+    """`failure`, a host's, the next host tried after it.
 
     Raises:
         Error: `failure` itself, if it is not to be retried (08T01): told
@@ -389,8 +386,6 @@ def settled(failure: Error, shunned: set[Host], host: Host) -> Error:
     """
     if failure.sqlstate == NOT_TO_RETRY:
         raise failure
-    if failure.sqlstate == NO_RANGE_ASKED:
-        shunned.add(host)
     return failure
 
 
@@ -418,18 +413,18 @@ def _followed(
 
 
 def _round(
-    settings: Settings, shunned: set[Host]
+    settings: Settings,
 ) -> Connection | list[tuple[str, Error]]:
     """One round of the hosts: a connection kept, or each failure in turn.
 
     A refusal of 08T03 is followed to the node it names, at once, as far
-    as three times; a host refusing with 08T04 is shunned in later rounds.
+    as three times; any other refusal but 08T01 passes to the next host.
 
     Raises:
         Error: A refusal not to be retried (08T01), or a failure of the
             settings' TLS.
     """
-    hosts = round_hosts(settings, shunned)
+    hosts = round_hosts(settings)
     tls = round_tls(settings, hosts)
     tried: list[tuple[str, Error]] = []
     for host in hosts:
@@ -444,7 +439,7 @@ def _round(
                 try:
                     return _followed(settings, e, tls)
                 except Error as last:
-                    tried.append((at, settled(last, shunned, host)))
+                    tried.append((at, settled(last)))
     return tried
 
 

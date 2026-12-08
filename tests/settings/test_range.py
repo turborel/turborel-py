@@ -1,4 +1,4 @@
-"""Tests of a cluster's ranges: `range` asked, the setting, 08T03 and 08T04."""
+"""Tests of a cluster's ranges: `range` asked, the setting, 08T03 and 08T05."""
 
 from __future__ import annotations
 
@@ -14,8 +14,11 @@ from turborel._settings import failover
 from turborel._transport.target import Tcp
 from turborel.client import Connection, Options, Settings, Trust
 
-NO_RANGE_ASKED = frame("E", failure(-919, "08T04", "the range keeps bounds"))
-"""A refusal of a Hello that did not ask for `range`, not to be retried."""
+NO_DEFAULT_RANGE = frame(
+    "E", failure(-919, "08T05", "the node serves ranges 1 and 2, and no default range")
+)
+"""A refusal of a connection naming no range and no database, of a node of
+several ranges with no default range."""
 
 
 def sent_to(address: str | None) -> bytes:
@@ -33,9 +36,9 @@ def settings(query: str) -> Settings:
 def test_every_hello_asks_for_range() -> None:
     """Verifies: [PROTOCOL Capabilities] `range` asked, a range named or not.
 
-    Turborel's RULES.md D3619: a node whose range keeps bounds refuses a
-    Hello that does not ask, so every Hello asks; with no range set, no
-    attribute `range` is sent.
+    Turborel's RULES.md D3619: every Hello asks, a range named or not, and
+    a node serves one that does not alike; with no range set, no attribute
+    `range` is sent.
     """
     with Peer() as peer:
         peer.reply(ready(capabilities=("range",)))
@@ -142,18 +145,21 @@ def test_an_08t03_is_followed_three_times(reopening: type[Reopening]) -> None:
     assert end.times
 
 
-def test_an_08t04_is_passed_and_never_made_again(reopening: type[Reopening]) -> None:
-    """Verifies: [CLIENT Several servers] 08T04 passed for the next, never again.
+def test_an_08t05_is_passed_as_any_refusal(reopening: type[Reopening]) -> None:
+    """Verifies: [CLIENT Several servers] 08T05 passed for the next as any refusal.
 
-    A node refusing a Hello that did not ask for `range` with 08T04 is passed
-    for the next host, and left out of every later round, as a round made
-    again for another host's 08T02 is; blocking and for asyncio.
+    A node of several ranges with no default range refuses a connection
+    naming no range and no database with 08T05, its message naming the
+    ranges it serves: the next host is tried, and a round made again for
+    another host's 08T02 tries it again, as any refusal but 08T01; alone,
+    its refusal is given as the server told it. 08T04, no longer sent, is
+    handled as any refusal too. Blocking and for asyncio.
     """
     for connect in ("blocking", "asyncio"):
-        bounded = reopening(None, NO_RANGE_ASKED)
+        several = reopening(None, NO_DEFAULT_RANGE)
         opening = reopening(1, REOPENING)
         uri = (
-            f"turborel://ANN@127.0.0.1:{bounded.port},127.0.0.1:{opening.port}/"
+            f"turborel://ANN@127.0.0.1:{several.port},127.0.0.1:{opening.port}/"
             "?tls_mode=disable&connect_timeout=10"
         )
         if connect == "blocking":
@@ -165,8 +171,20 @@ def test_an_08t04_is_passed_and_never_made_again(reopening: type[Reopening]) -> 
                 conn.client.close()
 
             asyncio.run(main())
-        assert (len(bounded.times), len(opening.times)) == (1, 2), connect
-    alone = reopening(None, NO_RANGE_ASKED)
+        assert (len(several.times), len(opening.times)) == (2, 2), connect
+    alone = reopening(None, NO_DEFAULT_RANGE)
     with pytest.raises(OperationalError) as refused:
         Settings.from_uri(alone.uri(10)).connect()
-    assert (refused.value.sqlstate, len(alone.times)) == ("08T04", 1)
+    assert (refused.value.sqlstate, refused.value.message) == (
+        "08T05",
+        "the node serves ranges 1 and 2, and no default range",
+    )
+    assert len(alone.times) == 1
+    old = reopening(None, frame("E", failure(-919, "08T04", "an old refusal")))
+    opening = reopening(1, REOPENING)
+    both = (
+        f"turborel://ANN@127.0.0.1:{old.port},127.0.0.1:{opening.port}/"
+        "?tls_mode=disable&connect_timeout=10"
+    )
+    Settings.from_uri(both).connect().close()
+    assert (len(old.times), len(opening.times)) == (2, 2)
