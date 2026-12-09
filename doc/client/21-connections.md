@@ -118,7 +118,14 @@ again.
 | `is_lost` | whether it is lost, every call then giving its failure |
 
 `Canceller.cancel(within=10.0)` sends the session's cancel key on a
-connection of its own and waits for the server to close it.
+connection of its own and waits for the server to close it. A Cancel
+names the session, not a statement, so a canceller is for one request:
+the one running as `canceller()` made it, else the connection's next.
+It sends nothing unless that request runs, and the connection's next
+request waits until a Cancel begun has been delivered. A Cancel late for
+its statement so cancels nothing, and never fails another statement of
+the connection, whether it runs its next request or goes back to a pool;
+the connection is kept, its next request run as ever.
 
 ## ERRORS
 

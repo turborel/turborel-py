@@ -39,7 +39,8 @@ class Bulk(LargeObjects):
         return super()._run(steps)
 
     def _run_copying(self, steps: Steps[_T]) -> _T:
-        return run(self._stream, self._session, steps)
+        with self._turns.request():
+            return run(self._stream, self._session, steps)
 
     def copy_in(self, table: str, columns: Sequence[str] = ()) -> Copying:
         """Begin a copy into `table`, as SQL names it, of `columns`, all if none.

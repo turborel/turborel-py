@@ -130,7 +130,10 @@ print(conn.setting("SESSION.TIME_ZONE"), conn.setting("SERVER_READ_ONLY"))
 `canceller()` gives what cancels the statement a connection runs, from
 another thread: its `cancel` opens a connection of its own and sends the
 session's key, and the statement fails with SQLCODE -920 and SQLSTATE
-TB920. `ping` asks whether the server and the connection are alive, with
+TB920. A canceller is for the request running as it is made, else the
+connection's next, and a Cancel that comes once that request has ended
+cancels nothing, so it never fails a later statement; the connection
+goes on. `ping` asks whether the server and the connection are alive, with
 no statement run; `terminate` ends the session.
 
 The API Reference's page [Connections](../client/21-connections.md)

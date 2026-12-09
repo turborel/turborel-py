@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypeVar
 
-from turborel._client.cancel import Canceller
+from turborel._client.cancel import Canceller, Turns
 from turborel._codec import requests
 from turborel._copy import copying
 from turborel._errors import Error, connection_failure
@@ -41,6 +41,7 @@ class Core:
         self._bounded = bounded
         self._read_timeout: float | None = None
         self._session = Session()
+        self._turns = Turns()
 
     def __repr__(self) -> str:
         """Its target and user, never its key."""
@@ -51,9 +52,11 @@ class Core:
 
         The statements the program let go of are deallocated first.
         """
-        if self._session.dropped:
-            run(self._stream, self._session, prepared.release_dropped(self._session))
-        return run(self._stream, self._session, steps)
+        with self._turns.request():
+            if self._session.dropped:
+                release = prepared.release_dropped(self._session)
+                run(self._stream, self._session, release)
+            return run(self._stream, self._session, steps)
 
     def _gone(self, number: int) -> None:
         """The statement `number` gone from the server, never deallocated."""
@@ -144,7 +147,7 @@ class Core:
         """What cancels this connection's statements, if it knows its target."""
         if self._target is None or self._session.key is None:
             return None
-        return Canceller(self._target, self._session.key)
+        return Canceller(self._target, self._session.key, self._turns)
 
     def ping(self) -> None:
         """Whether the server and the connection are alive, with no statement run.

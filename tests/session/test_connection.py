@@ -168,24 +168,30 @@ def test_a_server_that_never_answers_runs_out_the_connect_timeout() -> None:
 def test_a_connection_made_here_knows_its_target_and_canceller() -> None:
     """Verifies: [CLIENT Connecting] connect over TCP; its target and its canceller.
 
-    [CLIENT Timeouts] its read timeout set, then changed; the canceller
-    sends Cancel with the key on a connection of its own and waits for
-    the close [PROTOCOL Cancel 'Z'].
+    [CLIENT Timeouts] its read timeout set, then changed; the canceller,
+    made before a request, sends Cancel with the key on a connection of its
+    own while that request runs, and waits for the close [PROTOCOL Cancel
+    'Z']; the request answered after.
     """
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         port = listener.getsockname()[1]
         served: list[bytes] = []
+        pinged = threading.Event()
 
         def serve() -> None:
             login, _ = listener.accept()
             with login:
                 login.recv(4096)
                 login.sendall(ready(capabilities=("ping",)))
+                login.recv(4096)
+                pinged.set()
                 cancel, _ = listener.accept()
                 with cancel:
                     served.append(cancel.recv(4096))
+                login.sendall(frame("G"))
+                login.recv(4096)
 
         thread = threading.Thread(target=serve)
         thread.start()
@@ -194,9 +200,17 @@ def test_a_connection_made_here_knows_its_target_and_canceller() -> None:
         conn.set_read_timeout(None)
         canceller = conn.canceller()
         assert canceller is not None
-        canceller.cancel(within=5)
-        thread.join(timeout=10)
+
+        def cancel_once_pinged() -> None:
+            pinged.wait(10)
+            canceller.cancel(within=5)
+
+        sending = threading.Thread(target=cancel_once_pinged)
+        sending.start()
+        conn.ping()
+        sending.join(timeout=10)
         conn.close()
+        thread.join(timeout=10)
     assert served == [frame("Z", bytes(range(16)))]
 
 
