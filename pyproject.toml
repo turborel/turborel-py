@@ -41,7 +41,7 @@ Issues = "https://github.com/turborel/turborel-py/issues"
 
 # uv's own backend, bounded to the minor release CI's uv pins (RULES.md D10).
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14"]
+requires = ["uv_build>=0.13.9,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv]
