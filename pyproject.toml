@@ -51,7 +51,7 @@ required-version = ">=0.13.9"
 # type checker adds checks; Dependabot proposes each bump (RULES.md D11).
 [dependency-groups]
 dev = [
-    "coverage==7.17.3",
+    "coverage==7.18.0",
     "mypy==2.4.1",
     "pytest==9.2.0",
     "ruff==0.17.6",
